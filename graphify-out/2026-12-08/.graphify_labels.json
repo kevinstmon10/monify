@@ -1,0 +1,20 @@
+{
+  "0": "accounts/page.tsx",
+  "1": "FinanceDataProvider.tsx",
+  "2": "widgets.tsx",
+  "3": "plotly.d.ts",
+  "4": "TransactionDialogProvider.tsx",
+  "5": "package.json",
+  "6": "dashboard/page.tsx",
+  "7": "compilerOptions",
+  "8": "app/layout.tsx",
+  "9": "Monify",
+  "10": "gen-icon-names.mjs",
+  "11": "AGENTS.md",
+  "12": "core/README.md",
+  "13": "savings/page.tsx",
+  "14": "settings/page.tsx",
+  "15": "ref_mui_x_charts_barchart",
+  "16": "ref_mui_x_charts_linechart",
+  "17": "ref_mui_x_charts_piechart"
+}

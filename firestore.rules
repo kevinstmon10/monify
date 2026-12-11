@@ -1,0 +1,164 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function data() { return request.resource.data; }
+    function validAmount() { return data().amount is int && data().amount > 0; }
+    function validType() { return data().type in ['income', 'expense', 'transfer']; }
+    function validTransfer() {
+      return data().type != 'transfer'
+        || (data().toAccountId is string && data().toAccountId != data().accountId);
+    }
+    function validTx() {
+      return validType() && validAmount() && validTransfer()
+        && data().accountId is string
+        && data().date is timestamp;
+    }
+    // Foto de ticket comprimida (data URL JPEG), muy por debajo del límite de 1 MiB por documento.
+    function validReceipt() {
+      return data().keys().hasOnly(['data', 'createdAt'])
+        && data().data is string
+        && data().data.size() < 900000;
+    }
+
+    // Cada usuario solo puede leer y escribir sus propios datos.
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && (!('locale' in data()) || data().locale in ['es', 'en'])
+        && (!('themeMode' in data()) || data().themeMode in ['light', 'dark', 'system'])
+        && (!('defaultCurrency' in data()) || (data().defaultCurrency is string && data().defaultCurrency.size() == 3));
+
+      match /accounts/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && data().name is string && data().name.size() > 0
+          && data().initialBalance is int
+          && data().archived is bool;
+      }
+
+      match /categories/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && data().name is string && data().name.size() > 0
+          && data().kind in ['income', 'expense'];
+      }
+
+      match /transactions/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && validType() && validAmount() && validTransfer()
+          && data().accountId is string
+          && data().date is timestamp;
+      }
+
+      match /budgets/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && data().categoryId is string
+          && validAmount();
+      }
+
+      match /recurring/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && validType() && validAmount() && validTransfer()
+          && data().accountId is string
+          && data().frequency in ['weekly', 'monthly', 'yearly']
+          && data().nextRun is timestamp
+          && data().active is bool;
+      }
+
+      match /receipts/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validReceipt();
+      }
+
+      match /savings/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && data().name is string && data().name.size() > 0
+          && data().categoryId is string
+          && data().accountId is string
+          && data().mode in ['fixed', 'incremental']
+          && validAmount()
+          && (!('step' in data()) || (data().step is int && data().step >= 0))
+          && data().appliedCount is int
+          && data().totalSaved is int
+          && data().cursor is timestamp
+          && data().active is bool;
+      }
+    }
+
+    // Cuentas compartidas: solo las ven sus miembros y los correos invitados.
+    match /shared/{sid} {
+      function me() { return request.auth.uid; }
+      function myEmail() { return request.auth.token.email.lower(); }
+      function verified() { return request.auth.token.email_verified == true; }
+      function was() { return resource.data; }
+      function changed() { return data().diff(was()).affectedKeys(); }
+      function sameOwner() { return data().ownerUid == was().ownerUid && data().ownerName == was().ownerName; }
+      function onlyMyName() { return data().memberNames.diff(was().memberNames).affectedKeys().hasOnly([me()]); }
+
+      allow read: if request.auth != null
+        && (me() in resource.data.members || (verified() && myEmail() in resource.data.invites));
+
+      allow create: if request.auth != null
+        && data().ownerUid == me()
+        && data().members == [me()]
+        && data().invites is list && data().invites.size() <= 20
+        && data().name is string && data().name.size() > 0
+        && data().initialBalance is int;
+
+      // El creador puede cambiar todo menos quién es el dueño.
+      allow update: if request.auth != null && was().ownerUid == me() && sameOwner()
+        && me() in data().members
+        && data().name is string && data().name.size() > 0
+        && data().initialBalance is int
+        && data().invites.size() <= 20;
+
+      // Otro miembro: editar nombre o saldo inicial, invitar, o salir (quitarse a sí mismo).
+      allow update: if request.auth != null && was().ownerUid != me() && me() in was().members && sameOwner()
+        && (
+          (changed().hasOnly(['name', 'type', 'initialBalance', 'invites', 'updatedAt'])
+            && data().name is string && data().name.size() > 0
+            && data().initialBalance is int
+            && data().invites.size() <= 20)
+          || (changed().hasOnly(['members', 'memberNames', 'updatedAt'])
+            && data().members.toSet() == was().members.toSet().difference([me()].toSet())
+            && onlyMyName())
+        );
+
+      // Invitado: aceptar (entrar a members) o rechazar (salir de invites).
+      allow update: if request.auth != null && verified() && myEmail() in was().invites
+        && changed().hasOnly(['members', 'invites', 'memberNames', 'updatedAt'])
+        && data().invites.toSet() == was().invites.toSet().difference([myEmail()].toSet())
+        && (data().members.toSet() == was().members.toSet()
+            || data().members.toSet() == was().members.toSet().union([me()].toSet()))
+        && onlyMyName();
+
+      allow delete: if request.auth != null && was().ownerUid == request.auth.uid;
+
+      function isMember() {
+        return request.auth != null
+          && request.auth.uid in get(/databases/$(database)/documents/shared/$(sid)).data.members;
+      }
+
+      match /transactions/{id} {
+        allow read, delete: if isMember();
+        allow create: if isMember() && validTx() && data().createdBy == request.auth.uid;
+        allow update: if isMember() && validTx();
+      }
+
+      match /receipts/{id} {
+        allow read, delete: if isMember();
+        allow create, update: if isMember() && validReceipt();
+      }
+    }
+
+    // Todo lo demás, denegado.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
