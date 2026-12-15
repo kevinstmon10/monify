@@ -1,242 +1,187 @@
-# Graph Report - Monify  (2026-12-08)
+# Graph Report - monify  (2026-12-14)
 
 ## Corpus Check
-- 97 files · ~68,278 words
+- 112 files · ~53,739 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 3 file(s) not represented in the graph (top: .example 1, (none) 1, .rules 1)
+- Unclassified: 4 file(s) not represented in the graph (top: .example 1, (none) 1, .log 1)
 
 ## Summary
-- 707 nodes · 2533 edges · 42 communities (34 shown, 8 thin omitted)
-- Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 3 edges (avg confidence: 0.85)
-- Token cost: 0 input · 0 output
+- 719 nodes · 2587 edges · 27 communities (23 shown, 4 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 20 edges (avg confidence: 0.82)
+- Token cost: 335,510 input · 0 output
 
 ## Community Hubs (Navigation)
-- recurring/page.tsx
-- SavingsAlerts.tsx
-- widgets.tsx
-- plotly.d.ts
-- SharedAccountsSection.tsx
-- package.json
-- charts.ts
-- compilerOptions
-- app/layout.tsx
-- Monify
-- gen-icon-names.mjs
-- AGENTS.md
-- core/README.md
-- savings.ts
-- UserMenu.tsx
-- ref_mui_x_charts_barchart
-- ref_mui_x_charts_linechart
-- ref_mui_x_charts_piechart
-- TransactionDialogProvider.tsx
-- ImportDialog.tsx
-- types/finance.ts
-- services/finance.ts
-- transactions/page.tsx
-- dashboard/page.tsx
-- AuthProvider.tsx
-- alerts.ts
-- dependencies
-- accounts/page.tsx
-- FormDialog.tsx
-- NotificationBell.tsx
-- budgets/page.tsx
-- defaults.ts
-- PreferencesProvider.tsx
-- FinanceDataProvider.tsx
-- savings/page.tsx
-- ref_mui_material_box
-- client.ts
-- DashboardPage
-- devDependencies
-- next
-- scripts
+- Default Categories & Core Model
+- Plotly Charts & Reports
+- MUI Pages & Components
+- App Shell & Settings
+- Debts, Alerts & Date Utils
+- Customizable Dashboard
+- Entity CRUD Forms
+- Transactions & Recurring
+- Core Unit Tests
+- Docs & Architecture Decisions
+- Savings Goals & Projections
+- Runtime Dependencies
+- TypeScript Config
+- Dev Dependencies
+- Pending Savings Alerts
+- Firestore Rules Tests
+- Firestore Repository
+- NPM Scripts
+- Plotly Type Shims
+- MUI Next.js Integration
+- App Icon 192
+- App Icon 512
+- Logo
+- Rules Test Runner
+- Apple Touch Icon
+- Favicon
 
 ## God Nodes (most connected - your core abstractions)
 1. `useFinance()` - 63 edges
 2. `usePreferences()` - 52 edges
-3. `firestore()` - 44 edges
-4. `useT()` - 39 edges
-5. `react` - 38 edges
-6. `saveErrorMessage()` - 38 edges
-7. `startOfMonth()` - 30 edges
-8. `SavingsPage()` - 24 edges
-9. `addMonths()` - 22 edges
-10. `toMinorUnits()` - 22 edges
+3. `@mui/material` - 51 edges
+4. `firestore()` - 45 edges
+5. `react` - 39 edges
+6. `useT()` - 39 edges
+7. `saveErrorMessage()` - 38 edges
+8. `SavingsPage()` - 34 edges
+9. `startOfMonth()` - 32 edges
+10. `EmptyState()` - 30 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `types/ domain models` --shares_data_with--> `Firestore Data Model (users/{uid} subcollections)`  [INFERRED]
+  src/core/README.md → README.md
+- `services/ Firestore access (Firestore injected by parameter)` --references--> `Firebase (Auth with Google + Firestore)`  [EXTRACTED]
+  src/core/README.md → README.md
+- `core/ platform-independent business logic` --conceptually_related_to--> `src/core (pure TypeScript)`  [INFERRED]
+  src/core/README.md → README.md
+- `utils/ pure functions (money format, dates)` --implements--> `Amounts stored as integer cents`  [INFERRED]
+  src/core/README.md → README.md
 - `clearAll()` --calls--> `startOfMonth()`  [EXTRACTED]
   src/app/(app)/transactions/page.tsx → src/core/utils/dates.ts
-- `run()` --calls--> `saveErrorMessage()`  [EXTRACTED]
-  src/features/savings/SavingsAlerts.tsx → src/lib/errors.ts
-- `AccountsPage()` --calls--> `isDebtAccount()`  [EXTRACTED]
-  src/app/(app)/accounts/page.tsx → src/core/utils/debts.ts
-- `AccountsPage()` --calls--> `nextMonthDay()`  [EXTRACTED]
-  src/app/(app)/accounts/page.tsx → src/core/utils/debts.ts
-- `AccountsPage()` --calls--> `accountBalances()`  [EXTRACTED]
-  src/app/(app)/accounts/page.tsx → src/core/utils/money.ts
 
 ## Import Cycles
-- None detected.
+- 2-file cycle: `src/features/dashboard/moreWidgets.tsx -> src/features/dashboard/widgets.tsx -> src/features/dashboard/moreWidgets.tsx`
 
-## Communities (42 total, 8 thin omitted)
+## Hyperedges (group relationships)
+- **React Native portability design (platform-free core, injected Firestore, swappable firebase client)** — src_core_readme_core, src_core_readme_services, readme_lib_firebase_client, readme_react_native_path, readme_react_native_expo [INFERRED 0.85]
+- **Firestore per-user subcollections** — readme_users_collection, readme_accounts, readme_categories, readme_transactions, readme_budgets, readme_recurring [EXTRACTED 1.00]
 
-### Community 0 - "recurring/page.tsx"
-Cohesion: 0.22
-Nodes (14): ref_mui_icons_material_addrounded, ref_mui_icons_material_createnewfolderoutlined, ref_mui_icons_material_deleteoutlinerounded, ref_mui_icons_material_receiptlongrounded, ref_mui_icons_material_repeatrounded, ref_mui_material_divider, ref_mui_material_iconbutton, ref_mui_material_list (+6 more)
+## Communities (27 total, 4 thin omitted)
 
-### Community 1 - "SavingsAlerts.tsx"
-Cohesion: 0.15
-Nodes (19): ref_mui_icons_material_checkrounded, ref_mui_icons_material_donotdisturbonoutlined, ref_mui_icons_material_eastrounded, ref_mui_icons_material_morehorizrounded, ref_mui_icons_material_savingsoutlined, ref_mui_icons_material_schedulerounded, ref_mui_material_listitemtext, acceptPendingSaving() (+11 more)
+### Community 0 - "Default Categories & Core Model"
+Cohesion: 0.06
+Nodes (76): Draft, Draft, DEFAULT_CATEGORIES, DEFAULT_SUBCATEGORIES, DefaultCategory, DEFAULTS_VERSION, LEGACY_ICONS, ROOT_CATEGORIES (+68 more)
 
-### Community 2 - "widgets.tsx"
-Cohesion: 0.08
-Nodes (75): ref_mui_icons_material_arrowforwardrounded, ref_mui_icons_material_barchartrounded, ref_mui_icons_material_chevronleftrounded, ref_mui_icons_material_chevronrightrounded, ref_mui_icons_material_tablerowsrounded, ref_mui_icons_material_trendingdownrounded, ref_mui_icons_material_trendingflatrounded, ref_mui_material_skeleton (+67 more)
-
-### Community 4 - "SharedAccountsSection.tsx"
-Cohesion: 0.09
-Nodes (45): ref_mui_icons_material_grouprounded, ref_mui_icons_material_mailoutlinerounded, ref_mui_icons_material_personremoverounded, AccountsPage(), openEdit(), submit(), BudgetsPage(), openEdit() (+37 more)
-
-### Community 5 - "package.json"
+### Community 1 - "Plotly Charts & Reports"
 Cohesion: 0.11
-Nodes (18): name, private, version, @dnd-kit/utilities, @emotion/cache, @emotion/react, @emotion/styled, firebase (+10 more)
+Nodes (52): SortableWidget(), ReportsPage(), currencySymbol(), loadPlotly(), moneyAxis(), PLOT_THEME, PlotData, PlotLayout (+44 more)
 
-### Community 6 - "charts.ts"
-Cohesion: 0.15
-Nodes (18): ChartGroupBy, ChartKind, ChartMetric, ChartPeriod, CustomChartConfig, DashboardWidget, WidgetSize, chartKindsFor() (+10 more)
+### Community 2 - "MUI Pages & Components"
+Cohesion: 0.11
+Nodes (36): @mui/icons-material, @mui/material, react, TYPE_ICON, TYPES, BudgetsPage(), STATUS_COLOR, CategoriesPage() (+28 more)
 
-### Community 7 - "compilerOptions"
+### Community 3 - "App Shell & Settings"
+Cohesion: 0.06
+Nodes (40): nextConfig, firebase, next, AppLayout(), SettingsPage(), save(), inter, metadata (+32 more)
+
+### Community 4 - "Debts, Alerts & Date Utils"
+Cohesion: 0.09
+Nodes (43): DebtsPage(), freeDate(), debts, AppAlert, computeAlerts(), rootCategoryId(), computeCustomChart(), periodRange() (+35 more)
+
+### Community 5 - "Customizable Dashboard"
+Cohesion: 0.08
+Nodes (39): DashboardPage(), addPreset(), save(), saveCustom(), titleOf(), update(), SIZE_SHORT, sizeForSpan() (+31 more)
+
+### Community 6 - "Entity CRUD Forms"
+Cohesion: 0.11
+Nodes (38): AccountsPage(), card(), openEdit(), submit(), optMoney(), openEdit(), submit(), submit() (+30 more)
+
+### Community 7 - "Transactions & Recurring"
+Cohesion: 0.12
+Nodes (36): FREQUENCIES, RecurringPage(), openEdit(), openNew(), submit(), TransactionsPage(), clearAll(), DEFAULT_ACCOUNT_ID (+28 more)
+
+### Community 8 - "Core Unit Tests"
+Cohesion: 0.10
+Nodes (28): vitest, importTransactions(), base, cats, ctx, txs, account(), category() (+20 more)
+
+### Community 9 - "Docs & Architecture Decisions"
+Cohesion: 0.09
+Nodes (29): generate-agent-files.js, Next.js Agent Rules (breaking-changes notice), node_modules/next/dist/docs, accounts, app/ routes (login, (app) protected), budgets (monthly per category), categories, .env.local / .env.example (+21 more)
+
+### Community 10 - "Savings Goals & Projections"
+Cohesion: 0.13
+Nodes (23): GoalProgress(), isEnded(), ProjectionSummary(), SavingsPage(), emptyDraft(), openNew(), parse(), project() (+15 more)
+
+### Community 11 - "Runtime Dependencies"
+Cohesion: 0.10
+Nodes (20): dependencies, @dnd-kit/core@^6.3.1, @dnd-kit/sortable@^10.0.0, @dnd-kit/utilities@^3.2.2, @emotion/cache@^11.14.0, @emotion/styled@^11.14.1, firebase@^13.4.0, @mui/icons-material@^9.6.0 (+12 more)
+
+### Community 12 - "TypeScript Config"
 Cohesion: 0.10
 Nodes (19): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+11 more)
 
-### Community 8 - "app/layout.tsx"
-Cohesion: 0.18
-Nodes (10): ref_mui_material_cssbaseline, ref_mui_material_initcolorschemescript, ref_mui_material_nextjs_v16_approuter, ref_mui_material_styles, ref_next_font_google, inter, metadata, viewport (+2 more)
+### Community 13 - "Dev Dependencies"
+Cohesion: 0.15
+Nodes (17): devDependencies, firebase-tools@^13.35.1, material-symbols@^0.50.0, @types/node@^26.6.11, @types/react@^19.3.3, @types/react-dom@^19.3.0, typescript@^7.0.2, vitest@^5.1.2 (+9 more)
 
-### Community 9 - "Monify"
+### Community 14 - "Pending Savings Alerts"
+Cohesion: 0.22
+Nodes (16): acceptPendingSaving(), cleanPending(), restorePendingSaving(), skipPendingSaving(), snoozePendingSaving(), Entry, SavingsAlerts(), accept() (+8 more)
+
+### Community 15 - "Firestore Rules Tests"
+Cohesion: 0.15
+Nodes (8): @firebase/rules-unit-testing@^6.0.0, @firebase/rules-unit-testing, dts, names, ANA, BETO, CARLA, sharedDoc
+
+### Community 17 - "NPM Scripts"
 Cohesion: 0.29
-Nodes (6): Camino a React Native, Emuladores (opcional), Estructura, Modelo de datos (Firestore), Monify, Puesta en marcha
+Nodes (7): scripts, build, dev, start, test, test:rules, typecheck
 
-### Community 10 - "gen-icon-names.mjs"
+### Community 19 - "MUI Next.js Integration"
+Cohesion: 0.33
+Nodes (4): @emotion/react@^11.14.0, @mui/material-nextjs@^9.6.0, @emotion/react, @mui/material-nextjs
+
+### Community 20 - "App Icon 192"
 Cohesion: 0.50
-Nodes (3): ref_node_fs, dts, names
+Nodes (4): Monify App Icon (192px), Gold Coin with Sprout and Plus Sign, Green-Gold Ribbon M Lettermark, Money Growth / Savings Concept
 
-### Community 13 - "savings.ts"
-Cohesion: 0.17
-Nodes (26): GoalProgress(), isEnded(), SavingsPage(), emptyDraft(), openNew(), parse(), submit(), Frequency (+18 more)
+### Community 21 - "App Icon 512"
+Cohesion: 0.67
+Nodes (4): Monify App Icon (512px), Gold Coin with Sprout and Plus Sign, Ribbon-style 'M' Lettermark (green-to-gold gradient), Money Growth / Savings Theme
 
-### Community 14 - "UserMenu.tsx"
-Cohesion: 0.15
-Nodes (14): ref_mui_icons_material_categoryrounded, ref_mui_icons_material_logoutrounded, ref_mui_icons_material_settingsrounded, ref_mui_material_appbar, ref_mui_material_avatar, ref_mui_material_listitemicon, ref_mui_material_menu, ref_mui_material_tab (+6 more)
+### Community 22 - "Logo"
+Cohesion: 0.50
+Nodes (4): Gold Coin with Sprout and Plus Sign, Ribbon-style 'M' Lettermark (green-to-gold gradient), Money Growth / Savings Motif, Monify Logo (logo.png)
 
-### Community 18 - "TransactionDialogProvider.tsx"
-Cohesion: 0.09
-Nodes (44): ref_mui_icons_material_addaphotorounded, ref_mui_material_autocomplete, ref_mui_material_chip, ref_mui_material_container, ref_mui_material_fab, DeleteButton(), RecurringPage(), openEdit() (+36 more)
+### Community 24 - "Apple Touch Icon"
+Cohesion: 1.00
+Nodes (3): Monify Apple Touch Icon, Monify M Lettermark (green-to-orange gradient ribbon), Gold Coin with Sprout Motif (money growth)
 
-### Community 19 - "ImportDialog.tsx"
-Cohesion: 0.11
-Nodes (29): ref_mui_icons_material_downloadrounded, ref_mui_icons_material_uploadfilerounded, ref_mui_icons_material_uploadrounded, ref_mui_material_alert, ref_mui_material_checkbox, ref_mui_material_formcontrollabel, ref_mui_material_linearprogress, ref_mui_material_snackbar (+21 more)
-
-### Community 20 - "types/finance.ts"
-Cohesion: 0.15
-Nodes (18): DEFAULT_CATEGORIES, paths, AuthUserLike, Account, Budget, Category, CurrencyCode, SharedAccount (+10 more)
-
-### Community 21 - "services/finance.ts"
-Cohesion: 0.17
-Nodes (16): ref_firebase_firestore, makeConverter(), TIME_FIELDS, budgetsRepo, categoriesRepo, importTransactions(), recurringRepo, runRecurring() (+8 more)
-
-### Community 22 - "transactions/page.tsx"
-Cohesion: 0.19
-Nodes (15): ref_mui_icons_material_checkcirclerounded, ref_mui_icons_material_darkmodeoutlined, ref_mui_icons_material_lightmodeoutlined, ref_mui_icons_material_requestquoterounded, ref_mui_icons_material_searchrounded, ref_mui_icons_material_settingsbrightnessoutlined, ref_mui_material_card, ref_mui_material_collapse (+7 more)
-
-### Community 23 - "dashboard/page.tsx"
-Cohesion: 0.12
-Nodes (16): @dnd-kit/core, @dnd-kit/sortable, ref_mui_icons_material_arrowdownwardrounded, ref_mui_icons_material_arrowupwardrounded, ref_mui_icons_material_dragindicatorrounded, ref_mui_icons_material_tunerounded, SIZE_SHORT, sizeForSpan() (+8 more)
-
-### Community 24 - "AuthProvider.tsx"
-Cohesion: 0.18
-Nodes (12): ref_firebase_auth, ref_mui_material_circularprogress, ref_next_navigation, LoginPage(), Home(), UserMenu(), AuthContext, AuthProvider() (+4 more)
-
-### Community 25 - "alerts.ts"
-Cohesion: 0.18
-Nodes (16): Millis, PendingSaving, SavingsRule, computeAlerts(), assumedMinPayment(), Debt, debtPlan, debtsFromAccounts() (+8 more)
-
-### Community 26 - "dependencies"
-Cohesion: 0.13
-Nodes (15): dependencies, @dnd-kit/core, @dnd-kit/sortable, @dnd-kit/utilities, @emotion/cache, @emotion/react, @emotion/styled, firebase (+7 more)
-
-### Community 27 - "accounts/page.tsx"
-Cohesion: 0.13
-Nodes (14): ref_mui_icons_material_accountbalancerounded, ref_mui_icons_material_archiveoutlined, ref_mui_icons_material_editoutlined, ref_mui_icons_material_morevertrounded, ref_mui_icons_material_paymentsrounded, ref_mui_icons_material_swaphorizrounded, ref_mui_icons_material_trendinguprounded, ref_mui_icons_material_unarchiveoutlined (+6 more)
-
-### Community 28 - "FormDialog.tsx"
-Cohesion: 0.21
-Nodes (11): ref_mui_icons_material_closerounded, ref_mui_material_button, ref_mui_material_buttonbase, ref_mui_material_dialog, ref_mui_material_dialogactions, ref_mui_material_dialogcontent, ref_mui_material_dialogcontenttext, ref_mui_material_dialogtitle (+3 more)
-
-### Community 29 - "NotificationBell.tsx"
-Cohesion: 0.15
-Nodes (13): ref_mui_icons_material_creditcardrounded, ref_mui_icons_material_donutsmallrounded, ref_mui_icons_material_eventrepeatrounded, ref_mui_icons_material_groupaddrounded, ref_mui_icons_material_notificationsactiverounded, ref_mui_icons_material_notificationsnonerounded, ref_mui_icons_material_notificationsrounded, ref_mui_icons_material_savingsrounded (+5 more)
-
-### Community 30 - "budgets/page.tsx"
-Cohesion: 0.23
-Nodes (11): ref_mui_icons_material_erroroutlinerounded, ref_mui_material_cardactionarea, ref_mui_material_menuitem, STATUS_COLOR, CategoryAvatar(), categoryMenuItems(), EmptyState(), categoryPath() (+3 more)
-
-### Community 31 - "defaults.ts"
-Cohesion: 0.16
-Nodes (14): Draft, CATEGORY_COLORS, CATEGORY_ICONS, CURRENCIES, DEFAULT_ACCOUNT_ID, DEFAULT_SUBCATEGORIES, DefaultCategory, DEFAULTS_VERSION (+6 more)
-
-### Community 32 - "PreferencesProvider.tsx"
-Cohesion: 0.24
-Nodes (11): en, es, MessageKey, dictionaries, LOCALES, translate(), Translator, Locale (+3 more)
-
-### Community 33 - "FinanceDataProvider.tsx"
-Cohesion: 0.26
-Nodes (14): applySavingsPlan(), byDateDesc(), seedDefaults(), upgradeDefaults(), sharedToAccount(), ensureUserProfile(), subscribeProfile(), categoryTree() (+6 more)
-
-### Community 34 - "savings/page.tsx"
-Cohesion: 0.19
-Nodes (11): ref_mui_icons_material_checkcircleoutlinerounded, ref_mui_icons_material_emojieventsoutlined, ref_mui_icons_material_warningamberrounded, ref_mui_material_switch, Draft, FieldErrors, STATUS_UI, T (+3 more)
-
-### Community 35 - "ref_mui_material_box"
-Cohesion: 0.33
-Nodes (7): ref_mui_material_box, ref_mui_material_inputadornment, IconPicker(), label(), MaterialSymbol(), MATERIAL_SYMBOL_NAMES, iconSymbol()
-
-### Community 36 - "client.ts"
-Cohesion: 0.31
-Nodes (7): ref_firebase_app, env, getFirebaseConfig(), raw, required, firebaseApp(), installCacheRecovery()
-
-### Community 37 - "DashboardPage"
-Cohesion: 0.36
-Nodes (6): DashboardPage(), addPreset(), save(), saveCustom(), updateDashboard(), newWidgetId()
-
-### Community 38 - "devDependencies"
-Cohesion: 0.33
-Nodes (6): devDependencies, material-symbols, @types/node, @types/react, @types/react-dom, typescript
-
-### Community 40 - "scripts"
-Cohesion: 0.40
-Nodes (5): scripts, build, dev, start, typecheck
+### Community 25 - "Favicon"
+Cohesion: 1.00
+Nodes (3): App Icon (icon.png), Gold Coin with Sprout Motif (money growth), Monify M Brand Mark (green gradient ribbon M)
 
 ## Knowledge Gaps
-- **119 isolated node(s):** `nextConfig`, `name`, `version`, `private`, `dev` (+114 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 204 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **8 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **9 isolated node(s):** `node_modules/next/dist/docs`, `generate-agent-files.js`, `firestore.rules`, `users/{uid} profile (defaultCurrency, language, theme)`, `Native Google sign-in (expo-auth-session / google-signin + signInWithCredential)` (+4 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 156 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **4 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `react` connect `transactions/page.tsx` to `recurring/page.tsx`, `SavingsAlerts.tsx`, `widgets.tsx`, `SharedAccountsSection.tsx`, `package.json`, `charts.ts`, `UserMenu.tsx`, `TransactionDialogProvider.tsx`, `ImportDialog.tsx`, `dashboard/page.tsx`, `AuthProvider.tsx`, `accounts/page.tsx`, `FormDialog.tsx`, `NotificationBell.tsx`, `budgets/page.tsx`, `PreferencesProvider.tsx`, `FinanceDataProvider.tsx`, `savings/page.tsx`, `ref_mui_material_box`?**
-  _High betweenness centrality (0.129) - this node is a cross-community bridge._
-- **Why does `useFinance()` connect `widgets.tsx` to `recurring/page.tsx`, `FinanceDataProvider.tsx`, `savings/page.tsx`, `SavingsAlerts.tsx`, `SharedAccountsSection.tsx`, `DashboardPage`, `charts.ts`, `savings.ts`, `TransactionDialogProvider.tsx`, `ImportDialog.tsx`, `transactions/page.tsx`, `dashboard/page.tsx`, `accounts/page.tsx`, `NotificationBell.tsx`, `budgets/page.tsx`?**
-  _High betweenness centrality (0.053) - this node is a cross-community bridge._
-- **Why does `dependencies` connect `dependencies` to `package.json`?**
-  _High betweenness centrality (0.037) - this node is a cross-community bridge._
-- **What connects `nextConfig`, `name`, `version` to the rest of the system?**
-  _119 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `SavingsAlerts.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.14736842105263157 - nodes in this community are weakly interconnected._
-- **Should `widgets.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.08083028083028083 - nodes in this community are weakly interconnected._
-- **Should `SharedAccountsSection.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.09288824383164006 - nodes in this community are weakly interconnected._
+- **Why does `@mui/material` connect `MUI Pages & Components` to `Default Categories & Core Model`, `Plotly Charts & Reports`, `App Shell & Settings`, `Debts, Alerts & Date Utils`, `Customizable Dashboard`, `Entity CRUD Forms`, `Transactions & Recurring`, `Core Unit Tests`, `Runtime Dependencies`, `Dev Dependencies`, `Pending Savings Alerts`?**
+  _High betweenness centrality (0.064) - this node is a cross-community bridge._
+- **What connects `node_modules/next/dist/docs`, `generate-agent-files.js`, `firestore.rules` to the rest of the system?**
+  _9 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Default Categories & Core Model` be split into smaller, more focused modules?**
+  _Cohesion score 0.05643896976483763 - nodes in this community are weakly interconnected._
+- **Why does `useFinance()` connect `Plotly Charts & Reports` to `Default Categories & Core Model`, `MUI Pages & Components`, `App Shell & Settings`, `Debts, Alerts & Date Utils`, `Customizable Dashboard`, `Entity CRUD Forms`, `Transactions & Recurring`, `Core Unit Tests`, `Savings Goals & Projections`, `Pending Savings Alerts`?**
+  _High betweenness centrality (0.052) - this node is a cross-community bridge._
+- **Should `Plotly Charts & Reports` be split into smaller, more focused modules?**
+  _Cohesion score 0.114880144730891 - nodes in this community are weakly interconnected._
+- **Why does `Project Structure (src/)` connect `Docs & Architecture Decisions` to `App Shell & Settings`?**
+  _High betweenness centrality (0.051) - this node is a cross-community bridge._
+- **Should `MUI Pages & Components` be split into smaller, more focused modules?**
+  _Cohesion score 0.10863095238095238 - nodes in this community are weakly interconnected._
