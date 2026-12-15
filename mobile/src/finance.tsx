@@ -1,0 +1,249 @@
+import { GoogleSignin, isSuccessResponse } from "@react-native-google-signin/google-signin";
+import { GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signOut, type User } from "firebase/auth";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { translate, type Translator } from "@core/i18n";
+import {
+  accountsRepo,
+  applySavingsPlan,
+  budgetsRepo,
+  byDateDesc,
+  categoriesRepo,
+  recurringRepo,
+  runRecurring,
+  savingsRepo,
+  seedDefaults,
+  transactionsRepo,
+  upgradeDefaults,
+} from "@core/services/finance";
+import { sharedToAccount, sharedTxRepo, subscribeInvites, subscribeSharedAccounts } from "@core/services/shared";
+import { ensureUserProfile, subscribeProfile } from "@core/services/users";
+import type {
+  Account,
+  Budget,
+  Category,
+  CurrencyCode,
+  Locale,
+  RecurringRule,
+  SavingsRule,
+  SharedAccount,
+  Transaction,
+  UserProfile,
+} from "@core/types/finance";
+import { categoryTree, categoryWithChildren, localizeCategory, type CategoryNode } from "@core/utils/categories";
+import { formatMoney, numberLocale } from "@core/utils/money";
+import { planSavings } from "@core/utils/savings";
+import { auth, db, defaultCurrency } from "./lib/firebase";
+
+export async function signInWithGoogle(): Promise<void> {
+  // Aquí y no al cargar el módulo: sin client ID falla solo el botón, no el arranque de la app.
+  GoogleSignin.configure({
+    iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+  });
+  const res = await GoogleSignin.signIn();
+  if (!isSuccessResponse(res) || !res.data.idToken) return; // cancelado
+  await signInWithCredential(auth, GoogleAuthProvider.credential(res.data.idToken));
+}
+
+export async function logOut(): Promise<void> {
+  await GoogleSignin.signOut().catch(() => {});
+  await signOut(auth);
+}
+
+export function useAuthUser(): { user: User | null; loading: boolean } {
+  const [state, setState] = useState<{ user: User | null; loading: boolean }>({ user: auth.currentUser, loading: true });
+  useEffect(() => onAuthStateChanged(auth, (user) => setState({ user, loading: false })), []);
+  return state;
+}
+
+export interface FinanceData {
+  uid: string;
+  profile: UserProfile | null;
+  locale: Locale;
+  t: Translator;
+  currency: CurrencyCode;
+  /** Cuentas propias (incluidas archivadas) + compartidas. */
+  accounts: Account[];
+  categories: Category[];
+  categoryTree: CategoryNode[];
+  transactions: Transaction[];
+  budgets: Budget[];
+  recurring: RecurringRule[];
+  savings: SavingsRule[];
+  accountById: Map<string, Account>;
+  categoryById: Map<string, Category>;
+  loading: boolean;
+  error: boolean;
+  money: (minor: number) => string;
+  numLocale: string;
+  sharedAccounts: SharedAccount[];
+  invites: SharedAccount[];
+  me: { uid: string; name: string; email: string };
+}
+
+const Ctx = createContext<FinanceData | null>(null);
+
+function useCollection<T>(subscribe: (onData: (items: T[]) => void, onError: (e: Error) => void) => () => void, deps: unknown[]) {
+  const [state, setState] = useState<{ items: T[]; ready: boolean; error: boolean }>({ items: [], ready: false, error: false });
+  useEffect(() => {
+    setState((s) => ({ ...s, ready: false }));
+    return subscribe(
+      (items) => setState({ items, ready: true, error: false }),
+      (e) => {
+        console.error(e);
+        setState((s) => ({ ...s, ready: true, error: true }));
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return state;
+}
+
+/**
+ * Port de src/features/data/FinanceDataProvider.tsx (web): todos los datos del usuario en
+ * tiempo real, datos iniciales, recurrentes y ahorro automático. El idioma sale del perfil.
+ */
+export function FinanceProvider({ user, children }: { user: User; children: React.ReactNode }) {
+  const uid = user.uid;
+  const email = user.email ?? "";
+
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  useEffect(() => subscribeProfile(db, uid, setProfile, (e) => console.error(e)), [uid]);
+  const locale: Locale = profile?.locale ?? "es";
+  const t = useCallback<Translator>((k, v) => translate(locale, k, v), [locale]);
+
+  const accounts = useCollection<Account>((ok, ko) => accountsRepo.subscribe(db, uid, ok, ko), [uid]);
+  const categories = useCollection<Category>((ok, ko) => categoriesRepo.subscribe(db, uid, ok, ko), [uid]);
+  const transactions = useCollection<Transaction>((ok, ko) => transactionsRepo.subscribe(db, uid, ok, ko, byDateDesc()), [uid]);
+  const budgets = useCollection<Budget>((ok, ko) => budgetsRepo.subscribe(db, uid, ok, ko), [uid]);
+  const recurring = useCollection<RecurringRule>((ok, ko) => recurringRepo.subscribe(db, uid, ok, ko), [uid]);
+  const savings = useCollection<SavingsRule>((ok, ko) => savingsRepo.subscribe(db, uid, ok, ko), [uid]);
+  const shared = useCollection<SharedAccount>((ok, ko) => subscribeSharedAccounts(db, uid, ok, ko), [uid]);
+  const invites = useCollection<SharedAccount>((ok, ko) => (email ? subscribeInvites(db, email, ok, ko) : (ok([]), () => {})), [email]);
+
+  // Movimientos de cada cuenta compartida (con reintentos: la membresía recién aceptada tarda en llegar).
+  const sharedIds = shared.items.map((s) => s.id).sort().join(",");
+  const [sharedTxs, setSharedTxs] = useState<Record<string, Transaction[]>>({});
+  useEffect(() => {
+    const ids = sharedIds ? sharedIds.split(",") : [];
+    setSharedTxs((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => ids.includes(k))));
+    const unsubs = new Map<string, () => void>();
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const listen = (id: string, attempt: number) => {
+      unsubs.set(
+        id,
+        sharedTxRepo.subscribe(
+          db,
+          id,
+          (items) => setSharedTxs((prev) => ({ ...prev, [id]: items.map((tx) => ({ ...tx, sharedId: id })) })),
+          (e) => {
+            if (attempt < 5) timers.push(setTimeout(() => listen(id, attempt + 1), 1000 * 2 ** attempt));
+            else console.error("Cuenta compartida", id, e);
+          },
+          byDateDesc(),
+        ),
+      );
+    };
+    ids.forEach((id) => listen(id, 0));
+    return () => {
+      timers.forEach(clearTimeout);
+      unsubs.forEach((u) => u());
+    };
+  }, [sharedIds]);
+
+  const currency = profile?.defaultCurrency ?? defaultCurrency;
+
+  // Perfil + datos iniciales (una vez por sesión, idempotente).
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current) return;
+    seeded.current = true;
+    (async () => {
+      await ensureUserProfile(db, user, { currency: defaultCurrency, locale });
+      await seedDefaults(db, uid, defaultCurrency, locale, t("accounts.defaultName"));
+      await upgradeDefaults(db, uid, locale);
+    })().catch((e) => console.error("No se pudo preparar la cuenta", e));
+  }, [uid, user, locale, t]);
+
+  // Recurrentes vencidos.
+  const runningRecurring = useRef(false);
+  useEffect(() => {
+    if (!recurring.ready || runningRecurring.current) return;
+    const due = recurring.items.filter((r) => r.active && r.nextRun <= Date.now());
+    if (!due.length) return;
+    runningRecurring.current = true;
+    runRecurring(db, uid, due, currency)
+      .catch((e) => console.error("No se pudieron registrar los recurrentes", e))
+      .finally(() => {
+        runningRecurring.current = false;
+      });
+  }, [uid, recurring.ready, recurring.items, currency]);
+
+  // Ahorro automático.
+  const runningSavings = useRef(false);
+  const [savingsTick, setSavingsTick] = useState(0);
+  useEffect(() => {
+    if (!savings.ready || !transactions.ready || !categories.ready || runningSavings.current) return;
+    const plans = planSavings(savings.items, transactions.items, (r) => categoryWithChildren(r.categoryId, categories.items), currency);
+    if (!plans.length) return;
+    runningSavings.current = true;
+    (async () => {
+      let applied = false;
+      for (const plan of plans) {
+        if ((await applySavingsPlan(db, uid, plan, t("savings.autoNote", { name: plan.rule.name }))) !== null) applied = true;
+      }
+      return applied;
+    })()
+      .then((applied) => {
+        runningSavings.current = false;
+        if (applied) setSavingsTick((n) => n + 1);
+      })
+      .catch((e) => {
+        runningSavings.current = false;
+        console.error("No se pudo aplicar el ahorro automático", e);
+      });
+  }, [savingsTick, uid, savings.ready, savings.items, transactions.ready, transactions.items, categories.ready, categories.items, currency, t]);
+
+  const money = useCallback((minor: number) => formatMoney(minor, currency, locale), [currency, locale]);
+
+  const value = useMemo<FinanceData>(() => {
+    const cats = categories.items.map((c) => localizeCategory(c, locale)).sort((a, b) => a.name.localeCompare(b.name, locale));
+    const accs = [
+      ...[...accounts.items].sort((a, b) => a.createdAt - b.createdAt),
+      ...[...shared.items].sort((a, b) => a.createdAt - b.createdAt).map((s) => sharedToAccount(s, uid)),
+    ];
+    const extra = Object.values(sharedTxs).flat();
+    const txs = extra.length ? [...transactions.items, ...extra].sort((a, b) => b.date - a.date) : transactions.items;
+    return {
+      uid,
+      profile,
+      locale,
+      t,
+      currency,
+      accounts: accs,
+      categories: cats,
+      categoryTree: categoryTree(cats, locale),
+      transactions: txs,
+      budgets: budgets.items,
+      recurring: [...recurring.items].sort((a, b) => a.nextRun - b.nextRun),
+      savings: [...savings.items].sort((a, b) => a.createdAt - b.createdAt),
+      accountById: new Map(accs.map((a) => [a.id, a])),
+      categoryById: new Map(cats.map((c) => [c.id, c])),
+      loading: !transactions.ready,
+      error: transactions.error,
+      money,
+      numLocale: numberLocale(locale, currency),
+      sharedAccounts: shared.items,
+      invites: invites.items,
+      me: { uid, name: user.displayName || email.split("@")[0] || "", email },
+    };
+  }, [uid, profile, locale, t, currency, accounts.items, categories.items, transactions, budgets.items, recurring.items, savings.items, money, shared.items, sharedTxs, invites.items, user, email]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useFinance(): FinanceData {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useFinance debe usarse dentro de <FinanceProvider>");
+  return ctx;
+}

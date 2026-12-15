@@ -1,0 +1,13 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "@core/*": ["../src/core/*"],
+      "firebase/auth": ["./node_modules/@firebase/auth/dist/rn/index.rn.d.ts"],
+      "firebase/*": ["./node_modules/firebase/*"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", "../src/core/**/*.ts"],
+  "exclude": ["../src/core/__tests__"]
+}

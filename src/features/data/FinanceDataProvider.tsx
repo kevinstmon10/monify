@@ -264,7 +264,7 @@ export function FinanceDataProvider({ children }: { children: React.ReactNode })
       invites: invites.items,
       me: { uid, name: user?.displayName || email.split("@")[0] || "", email },
     };
-  }, [uid, profile, currency, accounts.items, categories.items, transactions, budgets.items, recurring.items, savings.items, money, locale, shared.items, sharedTxs, invites.items, user, email]);
+  }, [uid, profile, currency, accounts.items, categories.items, transactions.items, transactions.ready, transactions.error, budgets.items, recurring.items, savings.items, money, locale, shared.items, sharedTxs, invites.items, user, email]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
