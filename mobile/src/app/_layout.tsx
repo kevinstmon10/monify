@@ -2,7 +2,8 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { FinanceProvider, signInWithGoogle, useAuthUser } from "../finance";
+import { FinanceProvider, signInWithGoogle, useAuthUser, useFinance } from "../finance";
+import { AppLock } from "../lock";
 import { colors } from "../theme";
 
 /** Formularios: hojas modales sobre las pestañas. */
@@ -15,14 +16,21 @@ export default function RootLayout() {
   return (
     <FinanceProvider user={user}>
       <StatusBar style="dark" />
+      <Locked>
       <Stack screenOptions={{ headerTintColor: colors.primary, contentStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         {MODALS.map((name) => (
           <Stack.Screen key={name} name={name} options={{ presentation: "modal" }} />
         ))}
       </Stack>
+      </Locked>
     </FinanceProvider>
   );
+}
+
+function Locked({ children }: { children: React.ReactNode }) {
+  const { t } = useFinance();
+  return <AppLock t={t}>{children}</AppLock>;
 }
 
 function Login() {

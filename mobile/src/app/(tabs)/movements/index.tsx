@@ -6,6 +6,7 @@ import { flattenTree } from "@core/utils/categories";
 import { addMonths, endOfMonth, startOfDay, startOfMonth } from "@core/utils/dates";
 import { allTags, filterTransactions, type TransactionFilter } from "@core/utils/filters";
 import { summarize } from "@core/utils/money";
+import { shareTransactionsCsv } from "../../../export";
 import { useFinance } from "../../../finance";
 import { TxRow } from "../../../rows";
 import { colors } from "../../../theme";
@@ -139,6 +140,14 @@ export default function Movements() {
         options={{
           title: t("nav.transactions"),
           headerRight: () => <HeaderButton icon="add" label={t("tx.new")} onPress={() => router.push("/tx")} />,
+          headerLeft: () =>
+            items.length ? (
+              <HeaderButton
+                icon="ios-share"
+                label={t("export.button")}
+                onPress={() => shareTransactionsCsv(items, { accountById, categoryById, t }).catch((e) => console.warn("No se pudo exportar", e))}
+              />
+            ) : null,
           headerSearchBarOptions: { placeholder: t("common.search"), onChangeText: (e) => setQuery(e.nativeEvent.text), hideWhenScrolling: true },
         }}
       />

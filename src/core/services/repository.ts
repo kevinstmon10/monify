@@ -61,13 +61,13 @@ export function createRepository<T extends Timestamped>(collectionPath: (uid: st
     subscribe(
       db: Firestore,
       uid: string,
-      onData: (items: T[]) => void,
+      onData: (items: T[], fromCache: boolean) => void,
       onError: (e: Error) => void,
       ...constraints: QueryConstraint[]
     ): Unsubscribe {
       return onSnapshot(
         query(col(db, uid), ...constraints),
-        (snap) => onData(snap.docs.map((d) => d.data())),
+        (snap) => onData(snap.docs.map((d) => d.data()), snap.metadata.fromCache),
         onError,
       );
     },

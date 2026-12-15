@@ -1,10 +1,23 @@
+import * as QuickActions from "expo-quick-actions";
+import { useQuickActionRouting } from "expo-quick-actions/router";
 import { NativeTabs } from "expo-router/native-tabs";
+import { useEffect } from "react";
 import { useFinance } from "../../finance";
+import { useNotifications } from "../../notify";
 import { colors } from "../../theme";
 
 /** Barra de pestañas nativa de iOS (Liquid Glass). Cada pestaña tiene su propia pila. */
 export default function TabsLayout() {
   const { t } = useFinance();
+  useNotifications();
+  // Mantener pulsado el ícono de Monify: anotar un gasto o ingreso directo.
+  useQuickActionRouting();
+  useEffect(() => {
+    void QuickActions.setItems([
+      { id: "expense", title: t("quick.expense"), icon: "symbol:minus.circle", params: { href: "/tx?type=expense" } },
+      { id: "income", title: t("quick.income"), icon: "symbol:plus.circle", params: { href: "/tx?type=income" } },
+    ]);
+  }, [t]);
   return (
     <NativeTabs tintColor={colors.primary}>
       <NativeTabs.Trigger name="(home)">

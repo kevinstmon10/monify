@@ -20,6 +20,7 @@ export const en: Record<MessageKey, string> = {
   "nav.main": "Main",
 
   "common.loading": "Loading",
+  "common.accept": "Accept",
   "common.cancel": "Cancel",
   "common.save": "Save",
   "common.saving": "Saving…",
@@ -525,6 +526,24 @@ export const en: Record<MessageKey, string> = {
   "settings.saved": "Settings saved",
   "settings.preferences": "Preferences",
   "settings.profile": "Profile",
+
+  "device.title": "On this iPhone",
+  "device.lock": "Lock with Face ID",
+  "device.lockHelp": "Ask for Face ID (or the iPhone passcode) when opening or returning to Monify.",
+  "device.lockUnavailable": "Set up Face ID or a passcode on your iPhone to use the lock.",
+  "device.unlock": "Unlock",
+  "device.locked": "Monify is locked",
+  "device.notify": "Notifications",
+  "device.notifyHelp": "Recurring payments, card due dates, scheduled savings and budgets near their limit.",
+  "device.notifyDenied": "Notifications are blocked. Turn them on in iPhone Settings → Monify.",
+  "device.offline": "Offline: showing the last saved data.",
+  "notify.savingTitle": "Time to save: {name}",
+  "notify.savingBody": "Set aside {amount}",
+  "quick.expense": "New expense",
+  "quick.income": "New income",
+  "receipt.camera": "Take photo",
+  "receipt.library": "Choose from library",
+  "receipt.filled": "I read the receipt. Use these details?",
 
   "soon.title": "Coming soon",
 };

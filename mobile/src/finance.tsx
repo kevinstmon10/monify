@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { GoogleSignin, isSuccessResponse } from "@react-native-google-signin/google-signin";
 import { GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signOut, type User } from "firebase/auth";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -46,6 +47,11 @@ export async function signInWithGoogle(): Promise<void> {
 }
 
 export async function logOut(): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (uid) {
+    const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(cachePrefix(uid)));
+    await AsyncStorage.multiRemove(keys).catch(() => {});
+  }
   await GoogleSignin.signOut().catch(() => {});
   await signOut(auth);
 }
@@ -79,21 +85,68 @@ export interface FinanceData {
   sharedAccounts: SharedAccount[];
   invites: SharedAccount[];
   me: { uid: string; name: string; email: string };
+  /** Sin conexión: se ven los últimos datos guardados en el teléfono. */
+  offline: boolean;
 }
 
 const Ctx = createContext<FinanceData | null>(null);
 
-function useCollection<T>(subscribe: (onData: (items: T[]) => void, onError: (e: Error) => void) => () => void, deps: unknown[]) {
-  const [state, setState] = useState<{ items: T[]; ready: boolean; error: boolean }>({ items: [], ready: false, error: false });
+const cachePrefix = (uid: string) => `monify.cache.${uid}.`;
+
+/** Copia local + cambios hechos sin conexión (estos ganan). shortcut: lo borrado sin conexión reaparece hasta reconectar. */
+function overlay<T extends { id: string }>(stored: T[], local: T[]): T[] {
+  if (!local.length) return stored;
+  const byId = new Map(stored.map((x) => [x.id, x]));
+  for (const x of local) byId.set(x.id, x);
+  return [...byId.values()];
+}
+
+/**
+ * Suscripción en tiempo real. Con `cacheKey`, la última copia del servidor se guarda en el teléfono
+ * y se muestra al abrir sin conexión (`cached`). `ready` solo llega con datos del servidor: las tareas
+ * automáticas (recurrentes, ahorro) nunca corren sobre una copia vieja.
+ */
+function useCollection<T extends { id: string }>(
+  subscribe: (onData: (items: T[], fromCache: boolean) => void, onError: (e: Error) => void) => () => void,
+  deps: unknown[],
+  cacheKey?: string,
+) {
+  const [state, setState] = useState<{ items: T[]; ready: boolean; error: boolean; cached: boolean }>({ items: [], ready: false, error: false, cached: false });
   useEffect(() => {
+    let alive = true;
+    let fromServer = false;
+    let stored: T[] = [];
+    let local: T[] = [];
+    const showCopy = () => setState({ items: overlay(stored, local), ready: false, error: false, cached: true });
     setState((s) => ({ ...s, ready: false }));
-    return subscribe(
-      (items) => setState({ items, ready: true, error: false }),
+    if (cacheKey)
+      AsyncStorage.getItem(cacheKey)
+        .then((raw) => {
+          if (!alive || fromServer || !raw) return;
+          stored = JSON.parse(raw) as T[];
+          showCopy();
+        })
+        .catch(() => {});
+    const unsub = subscribe(
+      (items, fromCache) => {
+        if (cacheKey && fromCache && !fromServer) {
+          local = items;
+          showCopy();
+          return;
+        }
+        if (!fromCache) fromServer = true;
+        if (cacheKey && !fromCache) AsyncStorage.setItem(cacheKey, JSON.stringify(items)).catch(() => {});
+        setState({ items, ready: true, error: false, cached: false });
+      },
       (e) => {
         console.error(e);
         setState((s) => ({ ...s, ready: true, error: true }));
       },
     );
+    return () => {
+      alive = false;
+      unsub();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return state;
@@ -108,18 +161,34 @@ export function FinanceProvider({ user, children }: { user: User; children: Reac
   const email = user.email ?? "";
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  useEffect(() => subscribeProfile(db, uid, setProfile, (e) => console.error(e)), [uid]);
+  useEffect(() => {
+    const key = cachePrefix(uid) + "profile";
+    let live = false;
+    AsyncStorage.getItem(key)
+      .then((raw) => raw && !live && setProfile(JSON.parse(raw)))
+      .catch(() => {});
+    return subscribeProfile(
+      db,
+      uid,
+      (p) => {
+        live = true;
+        setProfile(p);
+        if (p) AsyncStorage.setItem(key, JSON.stringify(p)).catch(() => {});
+      },
+      (e) => console.error(e),
+    );
+  }, [uid]);
   const locale: Locale = profile?.locale ?? "es";
   const t = useCallback<Translator>((k, v) => translate(locale, k, v), [locale]);
 
-  const accounts = useCollection<Account>((ok, ko) => accountsRepo.subscribe(db, uid, ok, ko), [uid]);
-  const categories = useCollection<Category>((ok, ko) => categoriesRepo.subscribe(db, uid, ok, ko), [uid]);
-  const transactions = useCollection<Transaction>((ok, ko) => transactionsRepo.subscribe(db, uid, ok, ko, byDateDesc()), [uid]);
-  const budgets = useCollection<Budget>((ok, ko) => budgetsRepo.subscribe(db, uid, ok, ko), [uid]);
-  const recurring = useCollection<RecurringRule>((ok, ko) => recurringRepo.subscribe(db, uid, ok, ko), [uid]);
-  const savings = useCollection<SavingsRule>((ok, ko) => savingsRepo.subscribe(db, uid, ok, ko), [uid]);
-  const shared = useCollection<SharedAccount>((ok, ko) => subscribeSharedAccounts(db, uid, ok, ko), [uid]);
-  const invites = useCollection<SharedAccount>((ok, ko) => (email ? subscribeInvites(db, email, ok, ko) : (ok([]), () => {})), [email]);
+  const accounts = useCollection<Account>((ok, ko) => accountsRepo.subscribe(db, uid, ok, ko), [uid], cachePrefix(uid) + "accounts");
+  const categories = useCollection<Category>((ok, ko) => categoriesRepo.subscribe(db, uid, ok, ko), [uid], cachePrefix(uid) + "categories");
+  const transactions = useCollection<Transaction>((ok, ko) => transactionsRepo.subscribe(db, uid, ok, ko, byDateDesc()), [uid], cachePrefix(uid) + "transactions");
+  const budgets = useCollection<Budget>((ok, ko) => budgetsRepo.subscribe(db, uid, ok, ko), [uid], cachePrefix(uid) + "budgets");
+  const recurring = useCollection<RecurringRule>((ok, ko) => recurringRepo.subscribe(db, uid, ok, ko), [uid], cachePrefix(uid) + "recurring");
+  const savings = useCollection<SavingsRule>((ok, ko) => savingsRepo.subscribe(db, uid, ok, ko), [uid], cachePrefix(uid) + "savings");
+  const shared = useCollection<SharedAccount>((ok, ko) => subscribeSharedAccounts(db, uid, ok, ko), [uid], cachePrefix(uid) + "shared");
+  const invites = useCollection<SharedAccount>((ok, ko) => (email ? subscribeInvites(db, email, (x) => ok(x, false), ko) : (ok([], false), () => {})), [email]);
 
   // Movimientos de cada cuenta compartida (con reintentos: la membresía recién aceptada tarda en llegar).
   const sharedIds = shared.items.map((s) => s.id).sort().join(",");
@@ -213,7 +282,7 @@ export function FinanceProvider({ user, children }: { user: User; children: Reac
       ...[...shared.items].sort((a, b) => a.createdAt - b.createdAt).map((s) => sharedToAccount(s, uid)),
     ];
     const extra = Object.values(sharedTxs).flat();
-    const txs = extra.length ? [...transactions.items, ...extra].sort((a, b) => b.date - a.date) : transactions.items;
+    const txs = extra.length || transactions.cached ? [...transactions.items, ...extra].sort((a, b) => b.date - a.date) : transactions.items;
     return {
       uid,
       profile,
@@ -229,13 +298,14 @@ export function FinanceProvider({ user, children }: { user: User; children: Reac
       savings: [...savings.items].sort((a, b) => a.createdAt - b.createdAt),
       accountById: new Map(accs.map((a) => [a.id, a])),
       categoryById: new Map(cats.map((c) => [c.id, c])),
-      loading: !transactions.ready,
+      loading: !transactions.ready && !transactions.cached,
       error: transactions.error,
       money,
       numLocale: numberLocale(locale, currency),
       sharedAccounts: shared.items,
       invites: invites.items,
       me: { uid, name: user.displayName || email.split("@")[0] || "", email },
+      offline: transactions.cached,
     };
   }, [uid, profile, locale, t, currency, accounts.items, categories.items, transactions, budgets.items, recurring.items, savings.items, money, shared.items, sharedTxs, invites.items, user, email]);
 

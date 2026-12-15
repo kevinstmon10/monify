@@ -19,6 +19,7 @@ export const es = {
   "nav.main": "Principal",
 
   "common.loading": "Cargando",
+  "common.accept": "Aceptar",
   "common.cancel": "Cancelar",
   "common.save": "Guardar",
   "common.saving": "Guardando…",
@@ -524,6 +525,24 @@ export const es = {
   "settings.saved": "Ajustes guardados",
   "settings.preferences": "Preferencias",
   "settings.profile": "Perfil",
+
+  "device.title": "En este iPhone",
+  "device.lock": "Bloquear con Face ID",
+  "device.lockHelp": "Pide Face ID (o el código del iPhone) al abrir Monify o al volver a ella.",
+  "device.lockUnavailable": "Configura Face ID o un código en tu iPhone para usar el bloqueo.",
+  "device.unlock": "Desbloquear",
+  "device.locked": "Monify está bloqueada",
+  "device.notify": "Notificaciones",
+  "device.notifyHelp": "Pagos recurrentes, fechas de tarjeta, ahorros programados y presupuestos al límite.",
+  "device.notifyDenied": "Las notificaciones están bloqueadas. Actívalas en Ajustes del iPhone → Monify.",
+  "device.offline": "Sin conexión: muestras los últimos datos guardados.",
+  "notify.savingTitle": "Hoy toca ahorrar: {name}",
+  "notify.savingBody": "Aparta {amount}",
+  "quick.expense": "Nuevo gasto",
+  "quick.income": "Nuevo ingreso",
+  "receipt.camera": "Tomar foto",
+  "receipt.library": "Elegir de la galería",
+  "receipt.filled": "Leí el ticket. ¿Uso estos datos?",
 
   "soon.title": "Próximamente",
 } as const;

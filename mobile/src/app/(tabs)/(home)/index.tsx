@@ -1,12 +1,13 @@
 import { router, Stack } from "expo-router";
 import { ActivityIndicator } from "react-native";
+import { colors } from "../../../theme";
 import { DEFAULT_DASHBOARD } from "@core/utils/charts";
 import { useFinance } from "../../../finance";
-import { HeaderButton, Screen } from "../../../ui";
+import { HeaderButton, Muted, Screen } from "../../../ui";
 import { Invites, Notices, PendingSavings, Widget } from "../../../widgets";
 
 export default function Home() {
-  const { profile, loading, me, t } = useFinance();
+  const { profile, loading, me, t, offline } = useFinance();
   const widgets = profile?.dashboard ?? DEFAULT_DASHBOARD;
   return (
     <>
@@ -17,6 +18,7 @@ export default function Home() {
         }}
       />
       <Screen>
+        {offline && <Muted style={{ color: colors.warning, textAlign: "center" }}>{t("device.offline")}</Muted>}
         <Invites />
         <PendingSavings />
         <Notices />

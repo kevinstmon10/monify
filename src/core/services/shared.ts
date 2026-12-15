@@ -44,8 +44,8 @@ export function sharedToAccount(s: SharedAccount, uid: string): Account {
   };
 }
 
-export function subscribeSharedAccounts(db: Firestore, uid: string, onData: (s: SharedAccount[]) => void, onError: (e: Error) => void): Unsubscribe {
-  return onSnapshot(query(sharedCol(db), where("members", "array-contains", uid)), (snap) => onData(snap.docs.map((d) => d.data())), onError);
+export function subscribeSharedAccounts(db: Firestore, uid: string, onData: (s: SharedAccount[], fromCache: boolean) => void, onError: (e: Error) => void): Unsubscribe {
+  return onSnapshot(query(sharedCol(db), where("members", "array-contains", uid)), (snap) => onData(snap.docs.map((d) => d.data()), snap.metadata.fromCache), onError);
 }
 
 export function subscribeInvites(db: Firestore, email: string, onData: (s: SharedAccount[]) => void, onError: (e: Error) => void): Unsubscribe {
