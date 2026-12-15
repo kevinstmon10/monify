@@ -32,7 +32,7 @@ import { useMemo, useState } from "react";
 import { isDebtAccount, nextMonthDay } from "@core/utils/debts";
 import { accountsRepo } from "@core/services/finance";
 import type { Account, AccountType } from "@core/types/finance";
-import { amountInput, toMinorUnits, accountBalances } from "@core/utils/money";
+import { accountBalances, accountInUse, amountInput, toMinorUnits } from "@core/utils/money";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FormDialog } from "@/components/ui/FormDialog";
@@ -57,7 +57,7 @@ const TYPE_ICON = {
 
 export default function AccountsPage() {
   const t = useT();
-  const { uid, accounts, transactions, money, currency, numLocale } = useFinance();
+  const { uid, accounts, transactions, recurring, savings, money, currency, numLocale } = useFinance();
   const locale = numLocale;
   const { openNew: openTransaction } = useTransactionDialog();
 
@@ -172,8 +172,8 @@ export default function AccountsPage() {
   }
 
   function requestDelete(a: Account) {
-    const used = transactions.some((tx) => tx.accountId === a.id || tx.toAccountId === a.id);
-    if (used) setNotice(t("accounts.cantDelete"));
+    const used = accountInUse(a.id, { transactions, recurring, savings });
+    if (used) setNotice(t(used === "rules" ? "accounts.usedByRules" : "accounts.cantDelete"));
     else setToDelete(a);
   }
 

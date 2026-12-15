@@ -34,7 +34,7 @@ export default function RecurringForm() {
     if (Object.keys(errs).length || minor === undefined) return;
     setSaving(true);
     try {
-      const data = { ...draftToData(draft, minor), frequency, nextRun };
+      const data = { ...draftToData(draft, minor), frequency, nextRun, anchorDay: new Date(nextRun).getDate() };
       if (editing)
         await recurringRepo.update(db, uid, editing.id, { ...data, toAccountId: data.toAccountId ?? null, categoryId: data.categoryId ?? null, note: data.note ?? null });
       else await recurringRepo.create(db, uid, { ...data, active: true });

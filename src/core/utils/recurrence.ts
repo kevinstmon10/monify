@@ -6,7 +6,7 @@ const MAX_CATCH_UP = 36;
 
 /** Fechas pendientes de registrar para una regla hasta `now` y la siguiente fecha resultante. */
 export function dueOccurrences(
-  rule: Pick<RecurringRule, "nextRun" | "frequency" | "active">,
+  rule: Pick<RecurringRule, "nextRun" | "frequency" | "active" | "anchorDay">,
   now: Millis,
 ): { dates: Millis[]; nextRun: Millis } {
   const dates: Millis[] = [];
@@ -14,9 +14,14 @@ export function dueOccurrences(
   if (!rule.active) return { dates, nextRun: next };
   while (next <= now && dates.length < MAX_CATCH_UP) {
     dates.push(next);
-    next = addFrequency(next, rule.frequency);
+    next = addFrequency(next, rule.frequency, anchorDay(rule));
   }
   return { dates, nextRun: next };
+}
+
+/** Día ancla de la regla; las reglas viejas usan el día de su próxima fecha. */
+export function anchorDay(rule: Pick<RecurringRule, "nextRun" | "anchorDay">): number {
+  return rule.anchorDay ?? new Date(rule.nextRun).getDate();
 }
 
 /** Id determinista del movimiento generado: evita duplicados si dos pestañas lo procesan a la vez. */

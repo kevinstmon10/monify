@@ -101,6 +101,21 @@ describe("cuentas compartidas", () => {
       await assertFails(setDoc(doc(as(CARLA), "shared/s1/transactions/t3"), txData(CARLA.uid)));
     });
 
+    it("nadie puede cambiar quién registró un movimiento", async () => {
+      await assertSucceeds(setDoc(doc(as(BETO), "shared/s1/transactions/t1"), { ...txData(BETO.uid), createdByName: "Beto" }));
+      await assertFails(updateDoc(doc(as(BETO), "shared/s1/transactions/t1"), { createdBy: ANA.uid }));
+      await assertFails(updateDoc(doc(as(BETO), "shared/s1/transactions/t1"), { createdByName: "Ana" }));
+      await assertSucceeds(updateDoc(doc(as(ANA), "shared/s1/transactions/t1"), { amount: 300 }));
+    });
+
+    it("un movimiento viejo sin autor solo puede quedar a tu nombre", async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), "shared/s1/transactions/old"), { type: "expense", amount: 1, accountId: "s1", date: Timestamp.now() });
+      });
+      await assertFails(updateDoc(doc(as(BETO), "shared/s1/transactions/old"), { createdBy: ANA.uid }));
+      await assertSucceeds(updateDoc(doc(as(BETO), "shared/s1/transactions/old"), { createdBy: BETO.uid }));
+    });
+
     it("un miembro puede invitar y salirse, pero no echar a otros ni volverse dueño", async () => {
       const ref = doc(as(BETO), "shared/s1");
       await assertSucceeds(updateDoc(ref, { invites: arrayUnion(CARLA.email) }));

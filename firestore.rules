@@ -147,7 +147,13 @@ service cloud.firestore {
       match /transactions/{id} {
         allow read, delete: if isMember();
         allow create: if isMember() && validTx() && data().createdBy == request.auth.uid;
-        allow update: if isMember() && validTx();
+        // Quién lo registró no se puede cambiar: si no, un miembro podría atribuirle sus gastos a otro.
+        // Movimientos viejos sin autor: solo puedes ponerte a ti mismo.
+        allow update: if isMember() && validTx()
+          && (resource.data.get('createdBy', null) == null
+            ? data().get('createdBy', me()) == me()
+            : data().get('createdBy', null) == resource.data.createdBy
+              && data().get('createdByName', null) == resource.data.get('createdByName', null));
       }
 
       match /receipts/{id} {

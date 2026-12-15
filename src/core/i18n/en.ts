@@ -236,6 +236,7 @@ export const en: Record<MessageKey, string> = {
   "accounts.archived": "Archived",
   "accounts.transfer": "Transfer",
   "accounts.cantDelete": "This account has transactions: archive it instead of deleting it.",
+  "accounts.usedByRules": "A recurring transaction or automatic saving uses this account: change it, or archive the account instead of deleting it.",
   "accounts.emptyTitle": "No accounts",
   "accounts.emptyDesc": "Create an account to start recording transactions.",
   "accounts.type.cash": "Cash",

@@ -12,7 +12,7 @@ const config: ExpoConfig = {
   orientation: "portrait",
   icon: "./assets/icon.png",
   userInterfaceStyle: "light",
-  ios: { bundleIdentifier: "com.monify.app", supportsTablet: false },
+  ios: { bundleIdentifier: "com.kevinmontoya.monify", supportsTablet: false },
   plugins: ["expo-router", ["@react-native-google-signin/google-signin", { iosUrlScheme }]],
 };
 

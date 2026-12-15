@@ -1,4 +1,4 @@
-import type { Account, Budget, CurrencyCode, Millis, Transaction } from "../types/finance";
+import type { Account, Budget, CurrencyCode, Millis, RecurringRule, SavingsRule, Transaction } from "../types/finance";
 import { addMonths, endOfMonth, isInMonth, startOfMonth } from "./dates";
 
 /** País cuyo formato de números se usa para cada moneda (separador de miles y decimales). */
@@ -75,6 +75,20 @@ export function signedAmountFor(tx: Transaction, accountId: string): number {
 }
 
 /** Saldo actual de cada cuenta: saldo inicial + efecto de todos sus movimientos. */
+/**
+ * Por qué no se puede borrar una cuenta: tiene movimientos, o un recurrente o un ahorro
+ * automático la usa (si se borrara, esas reglas seguirían generando movimientos hacia la nada).
+ */
+export function accountInUse(
+  id: string,
+  d: { transactions: Transaction[]; recurring: RecurringRule[]; savings: SavingsRule[] },
+): "transactions" | "rules" | null {
+  if (d.transactions.some((tx) => tx.accountId === id || tx.toAccountId === id)) return "transactions";
+  if (d.recurring.some((r) => r.accountId === id || r.toAccountId === id)) return "rules";
+  if (d.savings.some((r) => r.accountId === id || r.fromAccountId === id)) return "rules";
+  return null;
+}
+
 export function accountBalances(accounts: Account[], txs: Transaction[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const a of accounts) out[a.id] = a.initialBalance;

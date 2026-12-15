@@ -99,6 +99,8 @@ export interface Transaction {
   savingsRuleId?: string;
   /** Depósito que disparó el ahorro automático. */
   sourceTxId?: string;
+  /** Vino de un CSV: es historial, no dispara ahorros por depósito. */
+  imported?: boolean;
   /** Etiquetas libres (sin "#"), p. ej. ["vacaciones", "boda"]. */
   tags?: string[];
   /** Tiene una foto de ticket en `receipts/{id}`. */
@@ -143,6 +145,8 @@ export interface RecurringRule {
   frequency: Frequency;
   /** Próxima fecha en la que debe registrarse. */
   nextRun: Millis;
+  /** Día del mes elegido (1-31). Sin él, un cargo del 31 se queda en 28 tras febrero. */
+  anchorDay?: number;
   active: boolean;
   createdAt: Millis;
   updatedAt: Millis;
@@ -184,6 +188,8 @@ export interface SavingsRule {
   frequency?: SavingsFrequency;
   /** Solo calendario: próxima fecha en que se aparta. */
   nextRun?: Millis;
+  /** Día del mes del calendario mensual (1-31); sin él, el 31 se queda en 28 tras febrero. */
+  anchorDay?: number;
   /** Cuenta destino del ahorro. */
   accountId: string;
   mode: SavingsMode;

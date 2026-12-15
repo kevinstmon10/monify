@@ -3,7 +3,7 @@ import { Switch, Text, View } from "react-native";
 import { savingsRepo } from "@core/services/finance";
 import type { SavingsRule } from "@core/types/finance";
 import { categoryPath, categoryWithChildren } from "@core/utils/categories";
-import { isScheduled, nextSavingsAmount, projectSavings, rollForward, savingsEndExclusive } from "@core/utils/savings";
+import { isScheduled, nextSavingsAmount, projectSavings, rollForward, savingsAnchor, savingsEndExclusive } from "@core/utils/savings";
 import { useFinance } from "../../../finance";
 import { db } from "../../../lib/firebase";
 import { colors } from "../../../theme";
@@ -29,7 +29,7 @@ export default function Savings() {
       .update(db, uid, r.id, {
         active,
         // Al reanudar no se aparta lo que ocurrió durante la pausa.
-        ...(active ? (isScheduled(r) && r.frequency && r.nextRun !== undefined ? { nextRun: rollForward(r.nextRun, r.frequency, Date.now()) } : { cursor: Date.now() }) : {}),
+        ...(active ? (isScheduled(r) && r.frequency && r.nextRun !== undefined ? { nextRun: rollForward(r.nextRun, r.frequency, Date.now(), savingsAnchor(r)) } : { cursor: Date.now() }) : {}),
       })
       .catch((e) => showSaveError(e, t));
 

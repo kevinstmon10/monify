@@ -21,9 +21,9 @@ export function isScheduled(rule: Pick<SavingsRule, "trigger">): boolean {
  * Siguiente fecha del calendario. Quincenal: el 15 y el último día de cada mes
  * (como se paga la quincena en México); una fecha intermedia salta al siguiente de esos dos días.
  */
-export function nextSavingsDate(d: Millis, f: SavingsFrequency): Millis {
+export function nextSavingsDate(d: Millis, f: SavingsFrequency, anchor?: number): Millis {
   if (f === "weekly") return d + 7 * DAY;
-  if (f === "monthly") return addMonths(d, 1);
+  if (f === "monthly") return addMonths(d, 1, anchor);
   const x = new Date(d);
   const y = x.getFullYear();
   const m = x.getMonth();
@@ -34,12 +34,17 @@ export function nextSavingsDate(d: Millis, f: SavingsFrequency): Millis {
   return new Date(y, m + 1, 15, 12).getTime();
 }
 
+/** Día ancla del calendario mensual; las reglas viejas usan el día de su próxima fecha. */
+export function savingsAnchor(rule: Pick<SavingsRule, "nextRun" | "anchorDay">): number | undefined {
+  return rule.anchorDay ?? (rule.nextRun !== undefined ? new Date(rule.nextRun).getDate() : undefined);
+}
+
 /** Primera fecha del calendario que no ha pasado (para reanudar sin apartar lo atrasado). */
-export function rollForward(d: Millis, f: SavingsFrequency, now: Millis): Millis {
+export function rollForward(d: Millis, f: SavingsFrequency, now: Millis, day?: number): Millis {
   const today = new Date(now);
   const startToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   let next = d;
-  for (let i = 0; next < startToday && i < 2000; i++) next = nextSavingsDate(next, f);
+  for (let i = 0; next < startToday && i < 2000; i++) next = nextSavingsDate(next, f, day);
   return next;
 }
 
@@ -119,7 +124,7 @@ export function planSavings(
     const cats = categoryIds(rule);
     const end = savingsEndExclusive(rule);
     const triggers = txs
-      .filter((tx) => tx.type === "income" && tx.categoryId && cats.has(tx.categoryId) && tx.createdAt > rule.cursor)
+      .filter((tx) => tx.type === "income" && !tx.imported && tx.categoryId && cats.has(tx.categoryId) && tx.createdAt > rule.cursor)
       .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
     if (!triggers.length) continue;
     const acc = accumulator(rule, currency);
@@ -144,7 +149,7 @@ function planScheduled(rule: SavingsRule, currency: CurrencyCode, now: Millis): 
   while (next <= now && steps < MAX_CATCH_UP) {
     if (end !== undefined && next >= end) break;
     if (rule.fromAccountId !== rule.accountId) acc.add(savingsTxId(rule.id, String(next)), next, rule.fromAccountId, currency);
-    next = nextSavingsDate(next, rule.frequency);
+    next = nextSavingsDate(next, rule.frequency, savingsAnchor(rule));
     steps++;
   }
   // Pasada la fecha fin no queda nada pendiente.
@@ -196,11 +201,11 @@ export interface SavingsProjection {
 }
 
 /** Cuántas fechas de `frequency` desde `from` caen antes de `endExclusive`. */
-function countOccurrences(from: Millis, frequency: Frequency, endExclusive: Millis, now: Millis): number {
+function countOccurrences(from: Millis, frequency: Frequency, endExclusive: Millis, now: Millis, day = new Date(from).getDate()): number {
   let n = 0;
   let d = from;
-  while (d < now) d = addFrequency(d, frequency);
-  for (; d < endExclusive && n < 1000; d = addFrequency(d, frequency)) n++;
+  while (d < now) d = addFrequency(d, frequency, day);
+  for (; d < endExclusive && n < 1000; d = addFrequency(d, frequency, day)) n++;
   return n;
 }
 
@@ -224,8 +229,8 @@ export function projectSavings(
   if (rule.active && now < end && isScheduled(rule)) {
     basis = "schedule";
     if (rule.frequency && rule.nextRun !== undefined) {
-      let d = rollForward(rule.nextRun, rule.frequency, now);
-      for (; d < end && remainingDeposits < 2000; d = nextSavingsDate(d, rule.frequency)) remainingDeposits++;
+      let d = rollForward(rule.nextRun, rule.frequency, now, savingsAnchor(rule));
+      for (; d < end && remainingDeposits < 2000; d = nextSavingsDate(d, rule.frequency, savingsAnchor(rule))) remainingDeposits++;
     }
   } else if (rule.active && now < end) {
     const rec = recurring.filter(
@@ -233,7 +238,7 @@ export function projectSavings(
     );
     if (rec.length) {
       basis = "recurring";
-      remainingDeposits = rec.reduce((s, r) => s + countOccurrences(r.nextRun, r.frequency, end, now), 0);
+      remainingDeposits = rec.reduce((s, r) => s + countOccurrences(r.nextRun, r.frequency, end, now, r.anchorDay), 0);
     } else {
       const dates = txs
         .filter((t) => t.type === "income" && t.categoryId && categoryIds.has(t.categoryId) && t.accountId !== rule.accountId && t.date >= now - 365 * DAY)
@@ -309,7 +314,7 @@ export function upcomingSavings(rules: SavingsRule[], now: Millis = Date.now(), 
       for (let k = 0; k < perRule; k++) {
         if (end !== undefined && d >= end) break;
         out.push({ rule, date: d, amount: savingsAmountAt(rule, n0 + k), n: n0 + k });
-        d = nextSavingsDate(d, rule.frequency);
+        d = nextSavingsDate(d, rule.frequency, savingsAnchor(rule));
       }
     } else if (!isScheduled(rule)) {
       if (end !== undefined && now >= end) continue;

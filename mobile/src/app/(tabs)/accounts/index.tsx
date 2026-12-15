@@ -4,7 +4,7 @@ import { Text, View } from "react-native";
 import { accountsRepo } from "@core/services/finance";
 import type { Account } from "@core/types/finance";
 import { isDebtAccount, nextMonthDay } from "@core/utils/debts";
-import { accountBalances } from "@core/utils/money";
+import { accountBalances, accountInUse } from "@core/utils/money";
 import { useFinance } from "../../../finance";
 import { db } from "../../../lib/firebase";
 import { ACCOUNT_ICON } from "../../../rows";
@@ -13,7 +13,7 @@ import { actionSheet, Big, Button, Card, CatIcon, confirm, Empty, HeaderButton, 
 
 
 export default function Accounts() {
-  const { uid, accounts, transactions, sharedAccounts, money, t, locale } = useFinance();
+  const { uid, accounts, transactions, recurring, savings, sharedAccounts, money, t, locale } = useFinance();
   const balances = useMemo(() => accountBalances(accounts, transactions), [accounts, transactions]);
   const active = accounts.filter((a) => !a.archived && !a.sharedId);
   const archived = accounts.filter((a) => a.archived && !a.sharedId);
@@ -23,7 +23,7 @@ export default function Accounts() {
   const canTransfer = accounts.filter((a) => !a.archived).length >= 2;
 
   function menu(a: Account) {
-    const used = transactions.some((tx) => tx.accountId === a.id || tx.toAccountId === a.id);
+    const used = accountInUse(a.id, { transactions, recurring, savings });
     actionSheet(a.name, [
       { label: t("nav.transactions"), onPress: () => router.navigate({ pathname: "/movements", params: { accountId: a.id } }) },
       { label: t("common.edit"), onPress: () => router.push({ pathname: "/account-form", params: { id: a.id } }) },
@@ -36,7 +36,7 @@ export default function Accounts() {
         destructive: true,
         onPress: () =>
           used
-            ? confirm(t("common.delete"), t("accounts.cantDelete"), t("accounts.archive"), () => void accountsRepo.update(db, uid, a.id, { archived: true }), t("common.cancel"))
+            ? confirm(t("common.delete"), t(used === "rules" ? "accounts.usedByRules" : "accounts.cantDelete"), t("accounts.archive"), () => void accountsRepo.update(db, uid, a.id, { archived: true }), t("common.cancel"))
             : confirm(t("common.delete"), t("common.confirmDelete", { name: a.name }), t("common.delete"), () => void accountsRepo.remove(db, uid, a.id).catch((e) => showSaveError(e, t)), t("common.cancel")),
       },
     ], t("common.cancel"));

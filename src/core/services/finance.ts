@@ -12,7 +12,7 @@ import type {
   Transaction,
 } from "../types/finance";
 import type { SavingsPlan } from "../utils/savings";
-import { dueOccurrences, occurrenceId } from "../utils/recurrence";
+import { anchorDay, dueOccurrences, occurrenceId } from "../utils/recurrence";
 import { makeConverter } from "./converters";
 import { paths } from "./paths";
 import { createRepository } from "./repository";
@@ -145,7 +145,8 @@ export async function runRecurring(
         }),
       );
     }
-    batch.update(doc(db, paths.recurring(uid), rule.id), { nextRun: new Date(nextRun), updatedAt: new Date(now) });
+    // Fija el ancla antes de avanzar: si no, se perdería al pasar por un mes corto.
+    batch.update(doc(db, paths.recurring(uid), rule.id), { nextRun: new Date(nextRun), anchorDay: anchorDay(rule), updatedAt: new Date(now) });
     await batch.commit();
     created += dates.length;
   }
@@ -199,6 +200,8 @@ export async function applySavingsPlan(
       seq: plan.seq,
       ...(plan.pending.length ? { pending: [...currentPending, ...plan.pending.filter((p) => !known.has(p.id))] } : {}),
       [field]: Timestamp.fromMillis(to),
+      // Fija el ancla del calendario antes de avanzar (si no, se perdería tras un mes corto).
+      ...(field === "nextRun" && plan.rule.anchorDay === undefined ? { anchorDay: new Date(from).getDate() } : {}),
       updatedAt: Timestamp.fromMillis(now),
     });
     return plan.transfers.length + plan.pending.length;
@@ -323,7 +326,7 @@ export async function importTransactions(
     const now = Date.now();
     for (const it of items.slice(i, i + 400)) {
       const ref = doc(col);
-      batch.set(ref, conv.toFirestore({ ...it, id: ref.id, createdAt: now, updatedAt: now }));
+      batch.set(ref, conv.toFirestore({ ...it, imported: true, id: ref.id, createdAt: now, updatedAt: now }));
     }
     await batch.commit();
     done += Math.min(400, items.length - i);

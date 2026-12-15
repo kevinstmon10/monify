@@ -37,6 +37,7 @@ import {
   nextSavingsAmount,
   projectSavings,
   rollForward,
+  savingsAnchor,
   SAVINGS_FREQUENCIES,
   savingsSeq,
 }  from "@core/utils/savings";
@@ -274,6 +275,8 @@ export default function SavingsPage() {
           fromAccountId: scheduled ? draft.fromAccountId : null,
           frequency: scheduled ? draft.frequency : null,
           nextRun: nextRun ?? null,
+          // Fecha sin cambios: conserva el ancla; fecha nueva: su día es el ancla.
+          anchorDay: nextRun === undefined ? null : nextRun === editing.nextRun ? (editing.anchorDay ?? null) : new Date(nextRun).getDate(),
           // Al pasar de calendario a depósito, solo cuentan los depósitos desde ahora.
           ...(!scheduled && editing.trigger === "schedule" ? { cursor: Date.now() } : {}),
           endDate: endDate ?? null,
@@ -286,7 +289,7 @@ export default function SavingsPage() {
           ...data,
           ...(draft.mode === "incremental" ? { step: step.minor } : {}),
           ...(endDate !== undefined ? { endDate } : {}),
-          ...(scheduled ? { fromAccountId: draft.fromAccountId, frequency: draft.frequency, nextRun } : {}),
+          ...(scheduled && nextRun !== undefined ? { fromAccountId: draft.fromAccountId, frequency: draft.frequency, nextRun, anchorDay: new Date(nextRun).getDate() } : {}),
           ...(goal !== undefined ? { goal } : {}),
           confirm: draft.confirm,
           appliedCount: 0,
@@ -439,7 +442,7 @@ export default function SavingsPage() {
                           // Al reanudar no se aparta lo que ocurrió durante la pausa.
                           ...(e.target.checked
                             ? sched && r.frequency && r.nextRun !== undefined
-                              ? { nextRun: rollForward(r.nextRun, r.frequency, Date.now()) }
+                              ? { nextRun: rollForward(r.nextRun, r.frequency, Date.now(), savingsAnchor(r)) }
                               : { cursor: Date.now() }
                             : {}),
                         })

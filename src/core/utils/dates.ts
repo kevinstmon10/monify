@@ -15,20 +15,22 @@ export function startOfDay(d: Date | Millis): Millis {
   return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
 }
 
-/** Suma meses conservando el día cuando existe (31 ene + 1 mes = 28/29 feb). */
-export function addMonths(d: Millis, n: number): Millis {
+/**
+ * Suma meses conservando el día cuando existe (31 ene + 1 mes = 28/29 feb).
+ * `day` es el día ancla: sin él, 31 ene → 28 feb → 28 mar (se pierde el 31).
+ */
+export function addMonths(d: Millis, n: number, day = new Date(d).getDate()): Millis {
   const x = new Date(d);
-  const day = x.getDate();
   const target = new Date(x.getFullYear(), x.getMonth() + n, 1, x.getHours(), x.getMinutes());
   const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
   target.setDate(Math.min(day, lastDay));
   return target.getTime();
 }
 
-export function addFrequency(d: Millis, f: Frequency): Millis {
+export function addFrequency(d: Millis, f: Frequency, day?: number): Millis {
   if (f === "weekly") return d + 7 * 24 * 60 * 60 * 1000;
-  if (f === "monthly") return addMonths(d, 1);
-  return addMonths(d, 12);
+  if (f === "monthly") return addMonths(d, 1, day);
+  return addMonths(d, 12, day);
 }
 
 export function isInMonth(d: Millis, month: Millis): boolean {

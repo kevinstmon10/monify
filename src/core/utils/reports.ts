@@ -2,6 +2,7 @@ import type { Account, Category, Millis, RecurringRule, Transaction } from "../t
 import { rootCategoryId } from "./categories";
 import { addFrequency, addMonths, endOfMonth, startOfMonth } from "./dates";
 import { accountBalances, inMonth, summarize, type Summary } from "./money";
+import { anchorDay } from "./recurrence";
 
 export interface CategoryChange {
   /** Categoría principal ("" = sin categoría). */
@@ -133,7 +134,7 @@ export function monthEndProjection(
   let recurringExpense = 0;
   for (const r of recurring) {
     if (!r.active || r.type === "transfer") continue;
-    for (let d = r.nextRun, k = 0; d <= end && k < 40; d = addFrequency(d, r.frequency), k++) {
+    for (let d = r.nextRun, k = 0; d <= end && k < 40; d = addFrequency(d, r.frequency, anchorDay(r)), k++) {
       if (d <= now) continue; // lo vencido ya se registra solo
       if (r.type === "income") recurringIncome += r.amount;
       else recurringExpense += r.amount;

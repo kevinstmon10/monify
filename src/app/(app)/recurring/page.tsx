@@ -83,7 +83,9 @@ export default function RecurringPage() {
     if (Object.keys(errs).length || minor === undefined) return;
     setSaving(true);
     try {
-      const data = { ...draftToData(draft, minor), frequency, nextRun: fromDateInput(nextRun) };
+      const run = fromDateInput(nextRun);
+      // El día elegido es el ancla: un cargo del 31 vuelve al 31 tras febrero.
+      const data = { ...draftToData(draft, minor), frequency, nextRun: run, anchorDay: new Date(run).getDate() };
       if (editing) {
         await recurringRepo.update(firestore(), uid, editing.id, {
           ...data,

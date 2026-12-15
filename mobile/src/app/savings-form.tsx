@@ -161,6 +161,8 @@ export default function SavingsForm() {
           fromAccountId: scheduled ? d.fromAccountId : null,
           frequency: scheduled ? d.frequency : null,
           nextRun: nextRun ?? null,
+          // Fecha sin cambios: conserva el ancla; fecha nueva: su día es el ancla.
+          anchorDay: nextRun === undefined ? null : nextRun === editing.nextRun ? (editing.anchorDay ?? null) : new Date(nextRun).getDate(),
           ...(!scheduled && editing.trigger === "schedule" ? { cursor: Date.now() } : {}),
           endDate: endDate ?? null,
           goal: goal ?? null,
@@ -172,7 +174,7 @@ export default function SavingsForm() {
           ...data,
           ...(d.mode === "incremental" ? { step: step.minor } : {}),
           ...(endDate !== undefined ? { endDate } : {}),
-          ...(scheduled ? { fromAccountId: d.fromAccountId, frequency: d.frequency, nextRun } : {}),
+          ...(scheduled && nextRun !== undefined ? { fromAccountId: d.fromAccountId, frequency: d.frequency, nextRun, anchorDay: new Date(nextRun).getDate() } : {}),
           ...(goal !== undefined ? { goal } : {}),
           confirm: d.confirm,
           appliedCount: 0,

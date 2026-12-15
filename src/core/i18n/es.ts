@@ -235,6 +235,7 @@ export const es = {
   "accounts.archived": "Archivadas",
   "accounts.transfer": "Transferir",
   "accounts.cantDelete": "Esta cuenta tiene movimientos: archívala en lugar de eliminarla.",
+  "accounts.usedByRules": "Un recurrente o un ahorro automático usa esta cuenta: cámbialo o archiva la cuenta en lugar de eliminarla.",
   "accounts.emptyTitle": "Sin cuentas",
   "accounts.emptyDesc": "Crea una cuenta para empezar a registrar movimientos.",
   "accounts.type.cash": "Efectivo",
