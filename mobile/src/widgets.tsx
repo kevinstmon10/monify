@@ -1,12 +1,13 @@
 import { router } from "expo-router";
-import { useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { Alert, Pressable, Text, View, type ColorValue } from "react-native";
 import { acceptPendingSaving, skipPendingSaving, snoozePendingSaving } from "@core/services/finance";
 import { acceptInvite, declineInvite } from "@core/services/shared";
-import type { DashboardWidget } from "@core/types/dashboard";
+import type { DashboardWidget, StatConfig, WidgetSize } from "@core/types/dashboard";
+import type { Translator } from "@core/i18n";
 import { computeAlerts } from "@core/utils/alerts";
 import { categoryWithChildren, rootCategoryId } from "@core/utils/categories";
-import { computeCustomChart, cumulativeDaily } from "@core/utils/charts";
+import { computeCustomChart, computeStat, cumulativeDaily, statDelta, statUpIsGood } from "@core/utils/charts";
 import { addMonths, startOfMonth } from "@core/utils/dates";
 import { accountBalances, budgetProgress, expenseByCategory, inMonth, monthlyTotals, summarize } from "@core/utils/money";
 import { monthEndProjection, netWorthSeries } from "@core/utils/reports";
@@ -19,13 +20,15 @@ import { colors, lines } from "./theme";
 import { actionSheet, Big, Button, Card, CatIcon, Empty, Icon, KV, ListCard, Muted, Progress, Row, showSaveError, Stat } from "./ui";
 
 export function WidgetCard({ title, action, children, padded = true }: { title: string; action?: { label: string; onPress: () => void }; children: ReactNode; padded?: boolean }) {
+  const small = useContext(SizeCtx) === "small";
   return (
     <View style={{ backgroundColor: colors.card, borderRadius: 16, borderCurve: "continuous", overflow: "hidden" }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 14, paddingBottom: padded ? 4 : 8 }}>
         <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text, flex: 1 }}>{title}</Text>
         {action && (
-          <Pressable onPress={action.onPress} hitSlop={8} accessibilityRole="link">
-            <Text style={{ color: colors.primary, fontWeight: "600" }}>{action.label}</Text>
+          <Pressable onPress={action.onPress} hitSlop={8} accessibilityRole="link" accessibilityLabel={action.label}>
+            {/* En media fila el texto aplastaría el título: basta la flecha. */}
+            {small ? <Icon name="chevron-right" size={24} color={colors.primary} /> : <Text style={{ color: colors.primary, fontWeight: "600" }}>{action.label}</Text>}
           </Pressable>
         )}
       </View>
@@ -33,6 +36,11 @@ export function WidgetCard({ title, action, children, padded = true }: { title: 
     </View>
   );
 }
+
+/** Tamaño de la tarjeta que se está dibujando: decide el alto de sus gráficas. */
+const SizeCtx = createContext<WidgetSize>("medium");
+const useChartHeight = () => ({ small: 140, medium: 200, wide: 200, large: 280 })[useContext(SizeCtx)];
+const useDonutSize = () => ({ small: 130, medium: 180, wide: 180, large: 230 })[useContext(SizeCtx)];
 
 const useMonthTxs = () => {
   const { transactions } = useFinance();
@@ -69,9 +77,10 @@ function ByCategory() {
     const rest = rows.slice(6).reduce((s, r) => s + r.amount, 0);
     return rest ? [...top, { key: "others", label: t("dashboard.others"), value: rest, color: colors.faint }] : top;
   }, [txs, categoryById, t]);
+  const size = useDonutSize();
   return (
     <WidgetCard title={t("dashboard.byCategory")}>
-      {slices.length ? <Donut slices={slices} money={money} centerLabel={t("dashboard.expenses")} /> : <Muted>{t("dashboard.noExpenses")}</Muted>}
+      {slices.length ? <Donut size={size} slices={slices} money={money} centerLabel={t("dashboard.expenses")} /> : <Muted>{t("dashboard.noExpenses")}</Muted>}
     </WidgetCard>
   );
 }
@@ -79,9 +88,11 @@ function ByCategory() {
 function Trend() {
   const { transactions, t, locale } = useFinance();
   const data = useMemo(() => monthlyTotals(transactions, 6), [transactions]);
+  const height = useChartHeight();
   return (
     <WidgetCard title={t("dashboard.trend")}>
       <BarChart
+        height={height}
         locale={locale}
         labels={data.map((d) => monthShort(locale, d.month))}
         series={[
@@ -179,9 +190,11 @@ function DailySpending() {
   const month = startOfMonth(Date.now());
   const current = cumulativeDaily(transactions, month).slice(0, new Date().getDate());
   const previous = cumulativeDaily(transactions, addMonths(month, -1));
+  const height = useChartHeight();
   return (
     <WidgetCard title={t("widgets.dailySpending")}>
       <LineChart
+        height={height}
         locale={locale}
         labels={previous.map((_, i) => String(i + 1))}
         series={[
@@ -219,10 +232,11 @@ function NetWorth() {
   const { accounts, transactions, money, t, locale } = useFinance();
   const series = useMemo(() => netWorthSeries(accounts, transactions, 12), [accounts, transactions]);
   const last = series[series.length - 1];
+  const height = useChartHeight();
   return (
     <WidgetCard title={t("dashboard.netWorth")}>
       <Big>{money(last?.total ?? 0)}</Big>
-      <LineChart area locale={locale} labels={series.map((p) => monthShort(locale, p.month))} series={[{ name: t("dashboard.netWorth"), color: colors.primary, values: series.map((p) => p.total) }]} />
+      <LineChart height={height} area locale={locale} labels={series.map((p) => monthShort(locale, p.month))} series={[{ name: t("dashboard.netWorth"), color: colors.primary, values: series.map((p) => p.total) }]} />
     </WidgetCard>
   );
 }
@@ -239,9 +253,40 @@ function Projection() {
   );
 }
 
-function Custom({ w }: { w: DashboardWidget }) {
+/** Título de una gráfica personalizada (el automático si no tiene uno propio). */
+export const chartTitle = (cfg: NonNullable<DashboardWidget["custom"]>, t: Translator) =>
+  cfg.title.trim() || t("charts.autoTitle", { metric: t(`charts.metric.${cfg.metric}`), group: t(`charts.groupBy.${cfg.groupBy}`).toLowerCase() });
+
+/** Título de una tarjeta de dato (el automático si no tiene uno propio). */
+export const statTitle = (cfg: StatConfig, t: Translator) =>
+  cfg.title.trim() || (cfg.metric === "balance" ? t("stat.metric.balance") : t("stat.autoTitle", { metric: t(`stat.metric.${cfg.metric}`), period: t(`charts.period.${cfg.period}`).toLowerCase() }));
+
+/** Tarjeta con una sola cifra y su cambio frente al periodo anterior. */
+export function StatCard({ cfg }: { cfg: StatConfig }) {
+  const { transactions, categories, accounts, money, t } = useFinance();
+  const r = useMemo(() => computeStat(cfg, transactions, { categories, accounts }), [cfg, transactions, categories, accounts]);
+  const d = statDelta(r);
+  const good = d && (d.value > 0) === statUpIsGood(cfg);
+  const value = r.unit === "money" ? money(r.value) : r.unit === "percent" ? `${r.value} %` : String(r.value);
+  return (
+    <Card style={{ flex: 1, gap: 4 }}>
+      <Muted style={{ fontSize: 13 }}>{statTitle(cfg, t)}</Muted>
+      <Text style={{ fontSize: 26, fontWeight: "700", color: r.value < 0 ? colors.expense : colors.text }} adjustsFontSizeToFit numberOfLines={1}>
+        {value}
+      </Text>
+      {d && (
+        <Text style={{ fontSize: 12, fontWeight: "500", color: d.value === 0 ? colors.muted : good ? colors.income : colors.expense }}>
+          {d.value === 0 ? t("stat.same") : t("stat.vsPrevious", { change: `${d.value > 0 ? "▲" : "▼"} ${Math.abs(d.value)}${d.unit === "pct" ? " %" : " pts"}` })}
+        </Text>
+      )}
+    </Card>
+  );
+}
+
+export function CustomChartCard({ cfg }: { cfg: NonNullable<DashboardWidget["custom"]> }) {
   const { transactions, categories, categoryById, accountById, money, t, locale } = useFinance();
-  const cfg = w.custom!;
+  const height = useChartHeight();
+  const donut = useDonutSize();
   const points = useMemo(
     () => computeCustomChart(cfg, transactions, { categories, categoryById, accountById, uncategorized: t("common.noCategory") }),
     [cfg, transactions, categories, categoryById, accountById, t],
@@ -256,17 +301,25 @@ function Custom({ w }: { w: DashboardWidget }) {
   if (empty) body = <Muted>{t("charts.noData")}</Muted>;
   else if (temporal) {
     const series = [{ name: cfg.title, color, values: points.map((p) => p.value) }];
-    body = cfg.chart === "line" || cfg.chart === "area" ? <LineChart locale={locale} area={cfg.chart === "area"} labels={points.map(label)} series={series} /> : <BarChart locale={locale} labels={points.map(label)} series={series} />;
+    body = cfg.chart === "line" || cfg.chart === "area" ? <LineChart height={height} locale={locale} area={cfg.chart === "area"} labels={points.map(label)} series={series} /> : <BarChart height={height} locale={locale} labels={points.map(label)} series={series} />;
   } else if (cfg.chart === "pie" || cfg.chart === "treemap") {
-    body = <Donut money={money} slices={points.map((p, i) => ({ key: p.key, label: label(p), value: p.value, color: sliceColor(i, p.color) }))} />;
+    body = <Donut size={donut} money={money} slices={points.map((p, i) => ({ key: p.key, label: label(p), value: p.value, color: sliceColor(i, p.color) }))} />;
   } else {
     body = <HBars money={money} items={points.map((p, i) => ({ key: p.key, label: label(p), value: p.value, color: p.value < 0 ? colors.expense : sliceColor(i, p.color) }))} />;
   }
-  return <WidgetCard title={cfg.title || t("charts.autoTitle", { metric: t(`charts.metric.${cfg.metric}`), group: t(`charts.groupBy.${cfg.groupBy}`) })}>{body}</WidgetCard>;
+  return <WidgetCard title={chartTitle(cfg, t)}>{body}</WidgetCard>;
 }
 
 /** Un widget del panel del usuario (mismo orden y tipos que la web). */
 export function Widget({ w }: { w: DashboardWidget }) {
+  return (
+    <SizeCtx.Provider value={w.size}>
+      <WidgetBody w={w} />
+    </SizeCtx.Provider>
+  );
+}
+
+function WidgetBody({ w }: { w: DashboardWidget }) {
   switch (w.type) {
     case "summary":
       return <Summary />;
@@ -293,7 +346,9 @@ export function Widget({ w }: { w: DashboardWidget }) {
     case "projection":
       return <Projection />;
     case "custom":
-      return w.custom ? <Custom w={w} /> : null;
+      return w.custom ? <CustomChartCard cfg={w.custom} /> : null;
+    case "stat":
+      return w.stat ? <StatCard cfg={w.stat} /> : null;
   }
 }
 

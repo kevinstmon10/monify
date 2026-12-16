@@ -26,7 +26,7 @@ import { capitalize } from "@/lib/text";
 import { useIsDark, VIZ } from "@/theme/useIsDark";
 import { currencySymbol, moneyAxis, PlotlyChart } from "@/components/charts/PlotlyChart";
 import { CustomChart } from "./CustomChart";
-import { NetWorthWidget, ProjectionWidget, UpcomingSavingsWidget } from "./moreWidgets";
+import { NetWorthWidget, ProjectionWidget, StatWidget, UpcomingSavingsWidget } from "./moreWidgets";
 import { MonthlyTrend } from "./MonthlyTrend";
 import { SpendingByCategory } from "./SpendingByCategory";
 import { WidgetCard } from "./WidgetCard";
@@ -64,6 +64,8 @@ export function WidgetView({ widget }: { widget: DashboardWidget }) {
           <CustomChart config={widget.custom} />
         </WidgetCard>
       ) : null;
+    case "stat":
+      return widget.stat ? <StatWidget config={widget.stat} /> : null;
   }
 }
 

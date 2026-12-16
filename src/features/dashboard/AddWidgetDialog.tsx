@@ -24,13 +24,13 @@ export function AddWidgetDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  onAdd: (type: Exclude<WidgetType, "custom">) => void;
+  onAdd: (type: Exclude<WidgetType, "custom" | "stat">) => void;
   onCreateCustom: () => void;
 }) {
   const { t } = usePreferences();
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
-  const presets = (Object.keys(WIDGET_META) as Exclude<WidgetType, "custom">[]).map((type) => ({ type, ...WIDGET_META[type] }));
+  const presets = (Object.keys(WIDGET_META) as Exclude<WidgetType, "custom" | "stat">[]).map((type) => ({ type, ...WIDGET_META[type] }));
 
   return (
     <Dialog open={open} onClose={onClose} fullScreen={fullScreen} fullWidth maxWidth="sm" aria-labelledby="add-widget-title">

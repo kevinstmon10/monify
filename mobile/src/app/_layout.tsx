@@ -8,7 +8,7 @@ import { colors, hex } from "../theme";
 import { useIsDark } from "../theme-mode";
 
 /** Formularios: hojas modales sobre las pestañas. */
-const MODALS = ["tx", "import", "trip-form", "account-form", "savings-form", "budget-form", "recurring-form", "category-form", "shared-form", "shared-manage"];
+const MODALS = ["tx", "import", "trip-form", "account-form", "savings-form", "budget-form", "recurring-form", "category-form", "shared-form", "shared-manage", "dashboard-edit", "widget-form"];
 
 export default function RootLayout() {
   const { user, loading } = useAuthUser();

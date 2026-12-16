@@ -5,11 +5,13 @@ import type {
   ChartPeriod,
   CustomChartConfig,
   DashboardWidget,
+  StatConfig,
   WidgetType,
 } from "../types/dashboard";
 import type { Account, Category, Millis, Transaction } from "../types/finance";
 import { categoryWithChildren, rootCategoryId } from "./categories";
 import { addMonths, endOfMonth, startOfDay, startOfMonth } from "./dates";
+import { accountBalances } from "./money";
 
 /** Panel por defecto (el que había antes de poder personalizarlo). */
 export const DEFAULT_DASHBOARD: DashboardWidget[] = [
@@ -34,6 +36,7 @@ export const WIDGET_DEFAULT_SIZE: Record<WidgetType, DashboardWidget["size"]> = 
   netWorth: "medium",
   projection: "small",
   custom: "medium",
+  stat: "small",
 };
 
 /** Agrupaciones temporales (eje X ordenado por fecha). */
@@ -181,6 +184,78 @@ export function cumulativeDaily(txs: Transaction[], month: Millis, type: "expens
   let acc = 0;
   return daily.map((v) => (acc += v));
 }
+
+const PERIOD_MONTHS: Record<ChartPeriod, number> = { thisMonth: 1, lastMonth: 1, last3: 3, last6: 6, last12: 12, thisYear: 12 };
+const DAY = 24 * 3600 * 1000;
+
+export interface StatResult {
+  /** Centavos, porcentaje entero o número de movimientos según `unit`. */
+  value: number;
+  /** Mismo cálculo en el periodo anterior equivalente (hasta el mismo día si el actual sigue en curso); null si no aplica. */
+  previous: number | null;
+  unit: "money" | "percent" | "count";
+}
+
+/** Calcula la cifra de una tarjeta de dato. */
+export function computeStat(cfg: StatConfig, txs: Transaction[], ctx: { categories: Category[]; accounts: Account[]; now?: Millis }): StatResult {
+  const now = ctx.now ?? Date.now();
+  if (cfg.metric === "balance") {
+    const accs = ctx.accounts.filter((a) => !a.archived && (!cfg.accountId || a.id === cfg.accountId));
+    const bal = accountBalances(accs, txs);
+    return { value: accs.reduce((s, a) => s + (bal[a.id] ?? 0), 0), previous: null, unit: "money" };
+  }
+  const catIds = cfg.categoryId ? categoryWithChildren(cfg.categoryId, ctx.categories) : null;
+  // null: sin ingresos no hay tasa de ahorro que comparar.
+  const measure = (start: Millis, end: Millis): number | null => {
+    let income = 0;
+    let expense = 0;
+    let count = 0;
+    for (const t of txs) {
+      if (t.type === "transfer" || t.date < start || t.date > end) continue;
+      if (catIds && !(t.categoryId && catIds.has(t.categoryId))) continue;
+      if (cfg.accountId && t.accountId !== cfg.accountId) continue;
+      if (t.type === "income") income += t.amount;
+      else {
+        expense += t.amount;
+        count++;
+      }
+    }
+    switch (cfg.metric) {
+      case "expense":
+        return expense;
+      case "income":
+        return income;
+      case "net":
+        return income - expense;
+      case "savingsRate":
+        return income > 0 ? Math.round(((income - expense) / income) * 100) : null;
+      case "avgDaily":
+        return Math.round(expense / Math.max(1, Math.ceil((end - start) / DAY)));
+      default:
+        return count;
+    }
+  };
+  const { start, end } = periodRange(cfg.period, now);
+  const k = PERIOD_MONTHS[cfg.period];
+  const until = Math.min(end, now);
+  const prevEnd = end <= now ? endOfMonth(addMonths(startOfMonth(end), -k)) : addMonths(now, -k);
+  return {
+    value: measure(start, until) ?? 0,
+    previous: measure(addMonths(start, -k), prevEnd),
+    unit: cfg.metric === "savingsRate" ? "percent" : cfg.metric === "count" ? "count" : "money",
+  };
+}
+
+/** Cambio frente al periodo anterior: % para montos y conteos, puntos para la tasa; null si no se puede comparar. */
+export function statDelta(r: StatResult): { value: number; unit: "pct" | "pts" } | null {
+  if (r.previous === null) return null;
+  if (r.unit === "percent") return { value: r.value - r.previous, unit: "pts" };
+  if (!r.previous) return null;
+  return { value: Math.round(((r.value - r.previous) / Math.abs(r.previous)) * 100), unit: "pct" };
+}
+
+/** En gastos, subir es malo; en ingresos, balance, ahorro y saldo, subir es bueno. */
+export const statUpIsGood = (cfg: StatConfig) => cfg.metric !== "expense" && cfg.metric !== "avgDaily" && cfg.metric !== "count";
 
 /** Id corto y único para un widget nuevo. */
 export function newWidgetId(): string {

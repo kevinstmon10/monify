@@ -6,6 +6,8 @@ import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import { useMemo } from "react";
+import type { StatConfig } from "@core/types/dashboard";
+import { computeStat, statDelta, statUpIsGood } from "@core/utils/charts";
 import { upcomingSavings } from "@core/utils/savings";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { NetWorthChart, ProjectionSummary } from "@/features/reports/ReportParts";
@@ -77,6 +79,26 @@ export function ProjectionWidget() {
   return (
     <WidgetCard title={t("reports.projection")} action={<SeeAll href="/reports" />}>
       <ProjectionSummary compact />
+    </WidgetCard>
+  );
+}
+
+/** Tarjeta con una sola cifra (se crea desde la app del iPhone). */
+export function StatWidget({ config }: { config: StatConfig }) {
+  const { t } = usePreferences();
+  const { transactions, categories, accounts, money } = useFinance();
+  const r = useMemo(() => computeStat(config, transactions, { categories, accounts }), [config, transactions, categories, accounts]);
+  const d = statDelta(r);
+  const good = d && (d.value > 0) === statUpIsGood(config);
+  const value = r.unit === "money" ? money(r.value) : r.unit === "percent" ? `${r.value} %` : String(r.value);
+  return (
+    <WidgetCard title={config.title}>
+      <Typography sx={{ fontSize: 30, fontWeight: 700 }}>{value}</Typography>
+      {d && (
+        <Typography variant="body2" sx={{ color: d.value === 0 ? "text.secondary" : good ? "success.main" : "error.main" }}>
+          {d.value === 0 ? t("stat.same") : t("stat.vsPrevious", { change: `${d.value > 0 ? "+" : "−"}${Math.abs(d.value)}${d.unit === "pct" ? " %" : " pts"}` })}
+        </Typography>
+      )}
     </WidgetCard>
   );
 }

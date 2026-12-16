@@ -2,7 +2,7 @@ import type { WidgetType } from "@core/types/dashboard";
 import type { MessageKey } from "@core/i18n";
 
 /** Icono (Material Symbols) y textos de cada widget predefinido del catálogo. */
-export const WIDGET_META: Record<Exclude<WidgetType, "custom">, { icon: string; title: MessageKey; description: MessageKey }> = {
+export const WIDGET_META: Record<Exclude<WidgetType, "custom" | "stat">, { icon: string; title: MessageKey; description: MessageKey }> = {
   summary: { icon: "space_dashboard", title: "widgets.summary", description: "widgets.summaryDesc" },
   byCategory: { icon: "leaderboard", title: "dashboard.byCategory", description: "widgets.byCategoryDesc" },
   trend: { icon: "bar_chart", title: "dashboard.trend", description: "widgets.trendDesc" },
@@ -17,7 +17,7 @@ export const WIDGET_META: Record<Exclude<WidgetType, "custom">, { icon: string; 
   upcomingSavings: { icon: "savings", title: "widgets.upcomingSavings", description: "widgets.upcomingSavingsDesc" },
 };
 
-/** Nombre visible de cualquier widget (los personalizados usan su propio título). */
+/** Nombre visible de cualquier widget (los personalizados y los de dato usan su propio título). */
 export function widgetTitleKey(type: WidgetType): MessageKey | null {
-  return type === "custom" ? null : WIDGET_META[type].title;
+  return type === "custom" || type === "stat" ? null : WIDGET_META[type].title;
 }

@@ -13,9 +13,10 @@ export type WidgetType =
   | "upcomingSavings"
   | "netWorth"
   | "projection"
-  | "custom";
+  | "custom"
+  | "stat";
 
-/** Ancho en escritorio: small = 1/3, medium = 1/2, wide = 2/3, large = completo. En móvil siempre completo. */
+/** Ancho en escritorio: small = 1/3, medium = 1/2, wide = 2/3, large = completo. En el iPhone: small = media fila; large = gráfica más alta. */
 export type WidgetSize = "small" | "medium" | "wide" | "large";
 
 export type ChartMetric = "expense" | "income" | "net";
@@ -36,10 +37,25 @@ export interface CustomChartConfig {
   accountId?: string;
 }
 
+/** Qué cifra muestra una tarjeta de dato. */
+export type StatMetric = "expense" | "income" | "net" | "savingsRate" | "avgDaily" | "count" | "balance";
+
+/** Tarjeta con un solo dato (p. ej. "Gasto en comida este mes"), comparado con el periodo anterior. */
+export interface StatConfig {
+  title: string;
+  metric: StatMetric;
+  /** Se ignora en "balance" (saldo actual). */
+  period: ChartPeriod;
+  categoryId?: string;
+  accountId?: string;
+}
+
 export interface DashboardWidget {
   id: string;
   type: WidgetType;
   size: WidgetSize;
   /** Solo para type === "custom". */
   custom?: CustomChartConfig;
+  /** Solo para type === "stat". */
+  stat?: StatConfig;
 }

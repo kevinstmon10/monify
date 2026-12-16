@@ -21,7 +21,12 @@ export default function Home() {
         options={{
           title: t("dashboard.hello", { name: me.name.split(" ")[0] }),
           headerLeft: () => <HeaderButton icon={hidden ? "visibility-off" : "visibility"} label={t(hidden ? "device.showAmounts" : "device.hideAmounts")} onPress={() => void setPref("hidden", !hidden)} />,
-          headerRight: () => <HeaderButton icon="add" label={t("tx.new")} onPress={() => router.push("/tx")} />,
+          headerRight: () => (
+            <View style={{ flexDirection: "row", gap: 16 }}>
+              <HeaderButton icon="tune" label={t("dashboard.edit")} onPress={() => router.push("/dashboard-edit")} />
+              <HeaderButton icon="add" label={t("tx.new")} onPress={() => router.push("/tx")} />
+            </View>
+          ),
         }}
       />
       <Screen>
@@ -37,7 +42,19 @@ export default function Home() {
         <Invites />
         <PendingSavings />
         <Notices />
-        {loading ? <ActivityIndicator style={{ marginTop: 32 }} /> : widgets.map((w) => <Widget key={w.id} w={w} />)}
+        {loading ? (
+          <ActivityIndicator style={{ marginTop: 32 }} />
+        ) : (
+          // "Mitad" va de dos en dos; el resto ocupa toda la fila.
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
+            {widgets.map((w) => (
+              <View key={w.id} style={{ width: w.size === "small" ? "48.4%" : "100%" }}>
+                <Widget w={w} />
+              </View>
+            ))}
+          </View>
+        )}
+        {!loading && <Button kind="secondary" icon="tune" label={t("dashboard.edit")} onPress={() => router.push("/dashboard-edit")} />}
       </Screen>
     </>
   );

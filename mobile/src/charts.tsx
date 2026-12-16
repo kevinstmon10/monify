@@ -156,6 +156,8 @@ export function Donut({ slices, money, centerLabel, size = 180 }: { slices: Slic
   const total = slices.reduce((s, x) => s + Math.max(0, x.value), 0);
   const r = size / 2 - 14;
   const c = 2 * Math.PI * r;
+  // En media fila no cabe el monto de cada rebanada: solo nombre y porcentaje.
+  const compact = size < 150;
   let acc = 0;
   return (
     <View style={{ alignItems: "center", gap: 14 }}>
@@ -174,7 +176,9 @@ export function Donut({ slices, money, centerLabel, size = 180 }: { slices: Slic
               })}
           </G>
         </Svg>
-        <Text style={{ fontSize: 17, fontWeight: "700", color: colors.text }}>{money(total)}</Text>
+        <Text style={{ fontSize: 17, fontWeight: "700", color: colors.text, maxWidth: size - 56 }} adjustsFontSizeToFit numberOfLines={1}>
+          {money(total)}
+        </Text>
         {centerLabel ? <Text style={{ fontSize: 12, color: colors.muted }}>{centerLabel}</Text> : null}
       </View>
       <View style={{ alignSelf: "stretch", gap: 8 }}>
@@ -185,7 +189,7 @@ export function Donut({ slices, money, centerLabel, size = 180 }: { slices: Slic
               {sl.label}
             </Text>
             <Text style={{ color: colors.muted, fontSize: 13 }}>{total ? Math.round((sl.value / total) * 100) : 0}%</Text>
-            <Text style={{ color: colors.text, fontWeight: "600", minWidth: 90, textAlign: "right" }}>{money(sl.value)}</Text>
+            {!compact && <Text style={{ color: colors.text, fontWeight: "600", minWidth: 90, textAlign: "right" }}>{money(sl.value)}</Text>}
           </View>
         ))}
       </View>

@@ -117,7 +117,7 @@ export default function DashboardPage() {
       return j < 0 || j >= d.length ? d : arrayMove(d, i, j);
     });
 
-  function addPreset(type: Exclude<WidgetType, "custom">) {
+  function addPreset(type: Exclude<WidgetType, "custom" | "stat">) {
     setDraft((d) => [...d, { id: newWidgetId(), type, size: WIDGET_DEFAULT_SIZE[type] }]);
     setAddOpen(false);
   }
@@ -135,7 +135,7 @@ export default function DashboardPage() {
 
   const titleOf = (w: DashboardWidget) => {
     const key = widgetTitleKey(w.type);
-    return key ? t(key) : (w.custom?.title ?? "");
+    return key ? t(key) : (w.custom?.title ?? w.stat?.title ?? "");
   };
 
   return (
