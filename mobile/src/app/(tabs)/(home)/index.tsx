@@ -1,20 +1,25 @@
+import * as Haptics from "expo-haptics";
 import { router, Stack } from "expo-router";
-import { useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, Alert, Animated, PanResponder, Pressable, Text, View, type GestureResponderEvent, type LayoutRectangle } from "react-native";
 import { colors } from "../../../theme";
+import type { DashboardWidget } from "@core/types/dashboard";
+import { updateDashboard } from "@core/services/users";
 import { DEFAULT_DASHBOARD } from "@core/utils/charts";
 import { addMonths, startOfMonth } from "@core/utils/dates";
 import { monthReport } from "@core/utils/reports";
 import { safeToSpend } from "@core/utils/spending";
 import { useFinance } from "../../../finance";
+import { db } from "../../../lib/firebase";
 import { InsightsCard } from "../../../insights";
 import { setPref, useRecapClosed } from "../../../prefs";
-import { Button, Card, cap, HeaderButton, Icon, Muted, Screen, Stat } from "../../../ui";
+import { Button, Card, cap, HeaderButton, Icon, Muted, Screen, showSaveError, Stat } from "../../../ui";
 import { Invites, Notices, PendingSavings, Widget } from "../../../widgets";
 
 export default function Home() {
   const { profile, loading, me, t, offline, hidden } = useFinance();
   const widgets = profile?.dashboard ?? DEFAULT_DASHBOARD;
+  const [dragging, setDragging] = useState(false);
   return (
     <>
       <Stack.Screen
@@ -29,7 +34,7 @@ export default function Home() {
           ),
         }}
       />
-      <Screen>
+      <Screen scrollEnabled={!dragging}>
         {offline && (
           <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.soft }}>
             <Icon name="cloud-off" size={16} color={colors.warning} />
@@ -45,14 +50,7 @@ export default function Home() {
         {loading ? (
           <ActivityIndicator style={{ marginTop: 32 }} />
         ) : (
-          // "Mitad" va de dos en dos; el resto ocupa toda la fila.
-          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
-            {widgets.map((w) => (
-              <View key={w.id} style={{ width: w.size === "small" ? "48.4%" : "100%" }}>
-                <Widget w={w} />
-              </View>
-            ))}
-          </View>
+          <WidgetGrid widgets={widgets} onDragging={setDragging} />
         )}
         {!loading && <Button kind="secondary" icon="tune" label={t("dashboard.edit")} onPress={() => router.push("/dashboard-edit")} />}
       </Screen>
@@ -120,5 +118,167 @@ function MonthRecap() {
       {topName && <Muted style={{ fontSize: 14 }}>{t("recap.top", { name: topName, amount: money(top.current) })}</Muted>}
       <Button kind="secondary" icon="bar-chart" label={t("recap.open")} onPress={() => router.push({ pathname: "/more/reports", params: { month: String(month) } })} />
     </Card>
+  );
+}
+
+/** Espera al mantener presionada una tarjeta antes de levantarla para arrastrarla. */
+const HOLD_MS = 350;
+
+/**
+ * Tarjetas del resumen. "Mitad" va de dos en dos; el resto ocupa toda la fila.
+ * Mantén presionada una tarjeta y arrástrala: cambia de lugar con la que quede bajo el dedo y el orden se guarda al soltar.
+ */
+function WidgetGrid({ widgets, onDragging }: { widgets: DashboardWidget[]; onDragging: (on: boolean) => void }) {
+  const { uid, t } = useFinance();
+  // Orden local mientras se arrastra y hasta que llega el perfil guardado (entonces `widgets` cambia y se descarta).
+  const [local, setLocal] = useState<{ base: DashboardWidget[]; list: DashboardWidget[] } | null>(null);
+  const list = local?.base === widgets ? local.list : widgets;
+  const listRef = useRef(list);
+  useLayoutEffect(() => {
+    listRef.current = list;
+  });
+  const layouts = useRef(new Map<string, LayoutRectangle>());
+  const [pan] = useState(() => new Animated.ValueXY());
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const drag = useRef<{ id: string; start: LayoutRectangle; settling: number } | null>(null);
+
+  const start = (id: string) => {
+    const r = layouts.current.get(id);
+    if (!r) return;
+    drag.current = { id, start: r, settling: 0 };
+    pan.setValue({ x: 0, y: 0 });
+    setActiveId(id);
+    onDragging(true);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  };
+  const move = (dx: number, dy: number) => {
+    const d = drag.current;
+    if (!d) return;
+    const cur = listRef.current;
+    // El centro de la tarjeta sigue al dedo; si cae sobre otra, toma su lugar.
+    const x = d.start.x + d.start.width / 2 + dx;
+    const y = d.start.y + d.start.height / 2 + dy;
+    // De las tarjetas a esa altura, la más cercana en horizontal (una tarjeta completa cae junto a una "Mitad").
+    let target = -1;
+    let best = Infinity;
+    // Tras un cambio, espera a que la cuadrícula se acomode (posiciones nuevas) para no rebotar entre dos lugares.
+    if (Date.now() > d.settling) cur.forEach((w, i) => {
+      const r = layouts.current.get(w.id);
+      if (w.id === d.id || !r || y < r.y || y > r.y + r.height) return;
+      const dist = Math.max(r.x - x, 0, x - (r.x + r.width));
+      if (dist < best) [best, target] = [dist, i];
+    });
+    // Solo cambia al pasar la mitad de la otra tarjeta; si no, una chica y una grande rebotan entre sí.
+    const own = layouts.current.get(d.id);
+    const r = target >= 0 ? layouts.current.get(cur[target].id) : undefined;
+    if (r && own) {
+      const before = target < cur.findIndex((w) => w.id === d.id);
+      // Se compara el borde que va por delante (arriba al subir, abajo al bajar) con la mitad de la otra.
+      const [p, half, mid] = Math.abs(r.y - own.y) < 1 ? [x, own.width / 2, r.x + r.width / 2] : [y, own.height / 2, r.y + r.height / 2];
+      if (before ? p - half > mid : p + half < mid) target = -1;
+    }
+    if (target >= 0) {
+      const next = cur.filter((w) => w.id !== d.id);
+      next.splice(target, 0, cur.find((w) => w.id === d.id)!);
+      listRef.current = next;
+      d.settling = Date.now() + 400;
+      setLocal({ base: widgets, list: next });
+    }
+    const now = layouts.current.get(d.id) ?? d.start;
+    pan.setValue({ x: d.start.x + dx - now.x, y: d.start.y + dy - now.y });
+  };
+  const end = () => {
+    if (!drag.current) return;
+    drag.current = null;
+    onDragging(false);
+    // Sin driver nativo: al soltar la tarjeta, una transformación nativa quedaría pegada a la vista.
+    Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: false, speed: 30 }).start(() => setActiveId((id) => (drag.current ? id : null)));
+    const order = listRef.current;
+    if (order.some((w, i) => w.id !== widgets[i]?.id)) {
+      updateDashboard(db, uid, order).catch((e: unknown) => {
+        setLocal(null);
+        showSaveError(e, t);
+      });
+    }
+  };
+
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
+      {list.map((w) => (
+        <DraggableCard
+          key={w.id}
+          active={activeId === w.id}
+          pan={pan}
+          width={w.size === "small" ? "48.4%" : "100%"}
+          onLayout={(r) => {
+            layouts.current.set(w.id, r);
+            if (drag.current?.id === w.id) drag.current.settling = 0;
+          }}
+          onStart={() => start(w.id)}
+          onMove={move}
+          onEnd={end}
+        >
+          <Widget w={w} />
+        </DraggableCard>
+      ))}
+    </View>
+  );
+}
+
+function DraggableCard({ children, active, pan, width, onLayout, onStart, onMove, onEnd }: { children: ReactNode; active: boolean; pan: Animated.ValueXY; width: `${number}%`; onLayout: (r: LayoutRectangle) => void; onStart: () => void; onMove: (dx: number, dy: number) => void; onEnd: () => void }) {
+  // Callbacks al día para el PanResponder, que se crea una sola vez.
+  const cb = useRef({ onStart, onMove, onEnd });
+  useLayoutEffect(() => {
+    cb.current = { onStart, onMove, onEnd };
+  });
+  const hold = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number; on: boolean }>({ x: 0, y: 0, on: false });
+  const cancelHold = () => clearTimeout(hold.current.timer);
+  const [responder] = useState(() =>
+    PanResponder.create({
+      // Solo se apropia del toque cuando la tarjeta ya se levantó: los toques y el desplazamiento normales siguen igual.
+      onMoveShouldSetPanResponderCapture: () => hold.current.on,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_, g) => cb.current.onMove(g.dx, g.dy),
+      onPanResponderRelease: () => finish(),
+      onPanResponderTerminate: () => finish(),
+    }),
+  );
+  function finish() {
+    clearTimeout(hold.current.timer);
+    if (hold.current.on) cb.current.onEnd();
+    hold.current.on = false;
+  }
+  const touchStart = (e: GestureResponderEvent) => {
+    const { pageX: x, pageY: y } = e.nativeEvent;
+    cancelHold();
+    hold.current = {
+      x,
+      y,
+      on: false,
+      timer: setTimeout(() => {
+        hold.current.on = true;
+        cb.current.onStart();
+      }, HOLD_MS),
+    };
+  };
+  // Si el dedo se mueve antes de tiempo es un desplazamiento normal, no un arrastre.
+  const touchMove = (e: GestureResponderEvent) => {
+    if (!hold.current.on && Math.hypot(e.nativeEvent.pageX - hold.current.x, e.nativeEvent.pageY - hold.current.y) > 10) cancelHold();
+  };
+  return (
+    <Animated.View
+      {...responder.panHandlers}
+      onTouchStart={touchStart}
+      onTouchMove={touchMove}
+      onTouchEnd={finish}
+      onTouchCancel={finish}
+      onLayout={(e) => onLayout(e.nativeEvent.layout)}
+      style={[
+        { width, zIndex: active ? 10 : 0 },
+        active ? { transform: [...pan.getTranslateTransform(), { scale: 1.03 }], opacity: 0.95 } : { transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] },
+      ]}
+    >
+      {children}
+    </Animated.View>
   );
 }

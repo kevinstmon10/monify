@@ -4,7 +4,7 @@ import { DynamicColorIOS, Platform, type ColorValue } from "react-native";
  * Colores de la web (src/theme/theme.ts), claro y oscuro. En iOS son colores dinámicos: cambian
  * solos con la apariencia del sistema (o la elegida en Ajustes) sin volver a pintar cada pantalla.
  */
-const palette = {
+const base = {
   bg: ["#F2F4F7", "#0C1714"],
   card: ["#FFFFFF", "#13211D"],
   soft: ["#F1F5F9", "#1A2B26"],
@@ -28,13 +28,40 @@ const palette = {
 } as const;
 
 /** Bordes de color: fijos por la misma razón que `border`; se ven bien sobre los dos fondos. */
-export const lines = { primary: "#10B981", expense: "#EF4444", strong: "#94A3B8" } as const;
+export const lines: { primary: string; expense: string; strong: string } = { primary: "#10B981", expense: "#EF4444", strong: "#94A3B8" };
 
-type Name = keyof typeof palette;
+type Name = keyof typeof base;
+type Pair = readonly [light: string, dark: string];
+const palette: Record<Name, Pair> = { ...base };
 
-export const colors = Object.fromEntries(
-  Object.entries(palette).map(([k, [light, dark]]) => [k, Platform.OS === "ios" ? DynamicColorIOS({ light, dark }) : light]),
-) as Record<Name, ColorValue>;
+/**
+ * Colores principales a elegir en Ajustes. `primary` es texto: ≥4.5:1 sobre las tarjetas en los dos temas;
+ * `line` es el borde de color (fijo, como `lines`).
+ */
+export const ACCENTS = {
+  green: { primary: base.primary, primarySoft: base.primarySoft, onPrimary: base.onPrimary, line: "#10B981" },
+  blue: { primary: ["#1D5FC2", "#60A5FA"], primarySoft: ["#E5EEFB", "#13294A"], onPrimary: ["#FFFFFF", "#0B1E3A"], line: "#3B82F6" },
+  teal: { primary: ["#0F766E", "#2DD4BF"], primarySoft: ["#E2F4F2", "#10383A"], onPrimary: ["#FFFFFF", "#042F2E"], line: "#14B8A6" },
+  purple: { primary: ["#6D28D9", "#A78BFA"], primarySoft: ["#EFE9FC", "#2A1F4A"], onPrimary: ["#FFFFFF", "#1E1240"], line: "#8B5CF6" },
+  pink: { primary: ["#BE185D", "#F472B6"], primarySoft: ["#FCE7F1", "#4A1A33"], onPrimary: ["#FFFFFF", "#3D0A22"], line: "#EC4899" },
+  orange: { primary: ["#B54708", "#FB923C"], primarySoft: ["#FDEEE3", "#4A2712"], onPrimary: ["#FFFFFF", "#3A1A05"], line: "#F97316" },
+} satisfies Record<string, { primary: Pair; primarySoft: Pair; onPrimary: Pair; line: string }>;
+export type Accent = keyof typeof ACCENTS;
+export const isAccent = (v: string | undefined): v is Accent => !!v && v in ACCENTS;
+
+const build = () =>
+  Object.fromEntries(Object.entries(palette).map(([k, [light, dark]]) => [k, Platform.OS === "ios" ? DynamicColorIOS({ light, dark }) : light])) as Record<Name, ColorValue>;
+
+/** Se modifica en su lugar al cambiar el color principal: quien lo importó ve los valores nuevos en su siguiente render. */
+export const colors = build();
+
+/** Cambia el color principal. Las pantallas lo toman al volver a pintarse (la raíz las vuelve a montar). */
+export function applyAccent(accent: Accent) {
+  const a = ACCENTS[accent];
+  Object.assign(palette, { primary: a.primary, primarySoft: a.primarySoft, onPrimary: a.onPrimary });
+  Object.assign(colors, build());
+  lines.primary = a.line;
+}
 
 /** Versión en texto (para mezclar con transparencia, p. ej. `${hex}22`): la del tema claro u oscuro. */
 export const hex = (name: Name, dark: boolean) => palette[name][dark ? 1 : 0];

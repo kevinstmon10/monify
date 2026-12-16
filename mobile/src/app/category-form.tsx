@@ -1,7 +1,9 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { useDeferredValue, useMemo, useState } from "react";
 import { KeyboardAvoidingView, Pressable, View } from "react-native";
 import { CATEGORY_COLORS, CATEGORY_ICONS } from "@core/defaults";
+import { MATERIAL_SYMBOL_NAMES } from "@core/iconNames";
 import { categoriesRepo } from "@core/services/finance";
 import type { CategoryKind } from "@core/types/finance";
 import { bucketOf, type Bucket } from "@core/utils/budgetRule";
@@ -9,6 +11,12 @@ import { useFinance } from "../finance";
 import { db } from "../lib/firebase";
 import { colors, lines } from "../theme";
 import { Button, CatIcon, Chips, confirm, Field, Help, Icon, Label, Screen, SelectField, showSaveError } from "../ui";
+
+/** Máximo de resultados dibujados a la vez al buscar. */
+const MAX_RESULTS = 120;
+let searchable: string[] | undefined;
+/** Iconos que existen en la web (Material Symbols) y en el iPhone (MaterialIcons): ~1.900. */
+const allIcons = () => (searchable ??= MATERIAL_SYMBOL_NAMES.filter((n) => n.replace(/_/g, "-") in MaterialIcons.glyphMap));
 
 /** Nueva / editar categoría o subcategoría (icono y color como en la web). */
 export default function CategoryForm() {
@@ -29,7 +37,18 @@ export default function CategoryForm() {
   const childrenOf = (id: string) => categories.filter((c) => c.parentId === id);
   const hasChildren = editing ? childrenOf(editing.id).length > 0 : false;
   const parentOptions = categoryTree.map((n) => n.category).filter((c) => c.kind === kind && c.id !== editing?.id);
-  const icons = CATEGORY_ICONS.includes(icon) ? CATEGORY_ICONS : [icon, ...CATEGORY_ICONS];
+  const [query, setQuery] = useState("");
+  const q = useDeferredValue(query).trim().toLowerCase().replace(/[\s-]+/g, "_");
+  // Sin búsqueda, los sugeridos; al escribir, primero los que empiezan por el texto y luego los que lo contienen.
+  const { icons, total } = useMemo(() => {
+    if (!q) {
+      const list = CATEGORY_ICONS.includes(icon) ? CATEGORY_ICONS : [icon, ...CATEGORY_ICONS];
+      return { icons: list, total: list.length };
+    }
+    const all = allIcons();
+    const matches = [...all.filter((n) => n.startsWith(q)), ...all.filter((n) => !n.startsWith(q) && n.includes(q))];
+    return { icons: matches.slice(0, MAX_RESULTS), total: matches.length };
+  }, [q, icon]);
 
   async function save() {
     const n = name.trim();
@@ -134,6 +153,17 @@ export default function CategoryForm() {
           ))}
         </View>
         <Label>{t("categories.icon")}</Label>
+        <Field
+          label={t("icons.searchLabel")}
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t("icons.search", { count: allIcons().length.toLocaleString() })}
+          autoCapitalize="none"
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+          returnKeyType="search"
+          help={!q ? t("icons.suggested") : total === 0 ? t("icons.none") : total > MAX_RESULTS ? t("icons.showingOf", { shown: MAX_RESULTS, total }) : t("icons.results", { count: total })}
+        />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {icons.map((ic) => (
             <Pressable

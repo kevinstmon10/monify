@@ -38,7 +38,7 @@ export function IconPicker({
   // La lista completa (~50 KB) solo se descarga cuando se abre el selector.
   useEffect(() => {
     let alive = true;
-    import("./materialSymbolNames").then((m) => alive && setAllNames(m.MATERIAL_SYMBOL_NAMES));
+    import("@core/iconNames").then((m) => alive && setAllNames(m.MATERIAL_SYMBOL_NAMES));
     return () => {
       alive = false;
     };

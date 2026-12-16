@@ -4,7 +4,8 @@ import { useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { FinanceProvider, signInWithGoogle, useAuthUser, useFinance } from "../finance";
 import { AppLock } from "../lock";
-import { colors, hex } from "../theme";
+import { useAccent } from "../prefs";
+import { applyAccent, colors, hex } from "../theme";
 import { useIsDark } from "../theme-mode";
 
 /** Formularios: hojas modales sobre las pestañas. */
@@ -12,13 +13,17 @@ const MODALS = ["tx", "import", "trip-form", "account-form", "savings-form", "bu
 
 export default function RootLayout() {
   const { user, loading } = useAuthUser();
-  if (loading) return <ActivityIndicator style={styles.fill} />;
+  const accent = useAccent();
+  if (loading || !accent) return <ActivityIndicator style={styles.fill} />;
+  // Antes de pintar: las pantallas leen `colors` al montarse.
+  applyAccent(accent);
   if (!user) return <Login />;
   return (
     <FinanceProvider user={user}>
       <ThemedStatusBar />
       <Locked>
-      <AppStack />
+      {/* Al cambiar el color se vuelven a montar las pantallas para que lo tomen todas. */}
+      <AppStack key={accent} />
       </Locked>
     </FinanceProvider>
   );
@@ -74,8 +79,8 @@ function Login() {
       <Image source={require("../../assets/logo.png")} style={styles.logo} accessibilityIgnoresInvertColors />
       <Text style={styles.title}>Monify</Text>
       <Text style={styles.tagline}>Tus finanzas, claras y en un solo lugar.</Text>
-      <Pressable accessibilityRole="button" onPress={go} disabled={busy} style={[styles.button, busy && { opacity: 0.6 }]}>
-        <Text style={styles.buttonText}>{busy ? "Conectando…" : "Continuar con Google"}</Text>
+      <Pressable accessibilityRole="button" onPress={go} disabled={busy} style={[styles.button, { backgroundColor: colors.primary }, busy && { opacity: 0.6 }]}>
+        <Text style={[styles.buttonText, { color: colors.onPrimary }]}>{busy ? "Conectando…" : "Continuar con Google"}</Text>
       </Pressable>
       {error && <Text style={styles.error}>No se pudo iniciar sesión con Google. Inténtalo de nuevo.</Text>}
     </View>
@@ -88,7 +93,7 @@ const styles = StyleSheet.create({
   logo: { width: 96, height: 96 },
   title: { fontSize: 28, fontWeight: "700", color: colors.text },
   tagline: { fontSize: 16, color: colors.muted, textAlign: "center" },
-  button: { backgroundColor: colors.primary, paddingVertical: 14, paddingHorizontal: 28, borderRadius: 14, minHeight: 48 },
-  buttonText: { color: colors.onPrimary, fontSize: 16, fontWeight: "600" },
+  button: { paddingVertical: 14, paddingHorizontal: 28, borderRadius: 14, minHeight: 48 },
+  buttonText: { fontSize: 16, fontWeight: "600" },
   error: { color: colors.expense, textAlign: "center" },
 });

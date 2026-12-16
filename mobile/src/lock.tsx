@@ -60,8 +60,8 @@ export function AppLock({ t, children }: { t: Translator; children: ReactNode })
         <View style={[StyleSheet.absoluteFill, styles.cover]}>
           <Image source={require("../assets/logo.png")} style={styles.logo} accessibilityIgnoresInvertColors />
           <Text style={styles.title}>{t("device.locked")}</Text>
-          <Pressable accessibilityRole="button" onPress={() => void unlock()} style={styles.button}>
-            <Text style={styles.buttonText}>{t("device.unlock")}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void unlock()} style={[styles.button, { backgroundColor: colors.primary }]}>
+            <Text style={[styles.buttonText, { color: colors.onPrimary }]}>{t("device.unlock")}</Text>
           </Pressable>
         </View>
       )}
@@ -73,6 +73,6 @@ const styles = StyleSheet.create({
   cover: { backgroundColor: colors.bg, alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
   logo: { width: 80, height: 80 },
   title: { fontSize: 20, fontWeight: "600", color: colors.text },
-  button: { backgroundColor: colors.primary, paddingVertical: 14, paddingHorizontal: 28, borderRadius: 14, minHeight: 48 },
-  buttonText: { color: colors.onPrimary, fontSize: 16, fontWeight: "600" },
+  button: { paddingVertical: 14, paddingHorizontal: 28, borderRadius: 14, minHeight: 48 },
+  buttonText: { fontSize: 16, fontWeight: "600" },
 });

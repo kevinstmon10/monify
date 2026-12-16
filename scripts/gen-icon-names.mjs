@@ -8,5 +8,5 @@ const out = `// Generado por scripts/gen-icon-names.mjs — no editar a mano.
 // ${names.length} iconos de Material Symbols (Google).
 export const MATERIAL_SYMBOL_NAMES: readonly string[] = ${JSON.stringify(names.join(","))}.split(",");
 `;
-writeFileSync(new URL("../src/components/ui/materialSymbolNames.ts", import.meta.url), out);
+writeFileSync(new URL("../src/core/iconNames.ts", import.meta.url), out);
 console.log(`${names.length} iconos`);

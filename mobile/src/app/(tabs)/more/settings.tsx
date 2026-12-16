@@ -1,5 +1,5 @@
-import { Stack } from "expo-router";
-import { Alert, Linking } from "react-native";
+import { router, Stack } from "expo-router";
+import { Alert, Linking, Pressable, View } from "react-native";
 import { CURRENCIES } from "@core/defaults";
 import { LOCALES } from "@core/i18n";
 import { updateSettings } from "@core/services/users";
@@ -8,8 +8,9 @@ import { useFinance } from "../../../finance";
 import { db } from "../../../lib/firebase";
 import { authenticate, canLock } from "../../../lock";
 import { requestNotifyPermission } from "../../../notify";
-import { setPref, usePref, useReminderHour } from "../../../prefs";
-import { Button, Card, Chips, Help, Label, Screen, SelectField, showSaveError, SwitchRow } from "../../../ui";
+import { setPref, useAccent, usePref, useReminderHour } from "../../../prefs";
+import { ACCENTS, type Accent, lines } from "../../../theme";
+import { Button, Card, Chips, Help, Icon, Label, Screen, SelectField, showSaveError, SwitchRow } from "../../../ui";
 
 /** Ajustes sincronizados con la web (perfil de Firestore) + los de este iPhone. shortcut: sin modo oscuro en la app. */
 export default function Settings() {
@@ -18,6 +19,14 @@ export default function Settings() {
   const notify = usePref("notify");
   const hidden = usePref("hidden");
   const reminder = useReminderHour();
+  const accent = useAccent();
+
+  async function pickAccent(a: Accent) {
+    if (a === accent) return;
+    await setPref("accent", a);
+    // La raíz vuelve a montar las pantallas con el color nuevo (y te deja en Resumen): regresa a Ajustes.
+    setTimeout(() => router.push("/more/settings"), 0);
+  }
   const hourLabel = (h: number) => new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(2026, 0, 1, h));
   const save = (patch: Parameters<typeof updateSettings>[2]) =>
     updateSettings(db, uid, patch)
@@ -59,6 +68,27 @@ export default function Settings() {
             value={profile?.themeMode ?? "system"}
             onChange={(v) => void save({ themeMode: v })}
           />
+        </Card>
+        <Card>
+          <Label>{t("settings.accent")}</Label>
+          <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+            {(Object.keys(ACCENTS) as Accent[]).map((a) => {
+              const on = a === accent;
+              return (
+                <Pressable
+                  key={a}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={t(`settings.accent.${a}`)}
+                  onPress={() => void pickAccent(a)}
+                  style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: ACCENTS[a].line, alignItems: "center", justifyContent: "center", borderWidth: on ? 3 : 0, borderColor: lines.strong }}
+                >
+                  {on && <Icon name="check" color="#fff" size={22} />}
+                </Pressable>
+              );
+            })}
+          </View>
+          <Help>{t("settings.accentHelp")}</Help>
         </Card>
         <Card>
           <Label>{t("settings.language")}</Label>

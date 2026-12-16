@@ -65,9 +65,10 @@ export function BrandIcon({ brand, size = 40 }: { brand: Brand; size?: number })
 }
 
 /** Pantalla con scroll que respeta la barra superior translúcida de iOS. */
-export function Screen({ children, padded = true }: { children: ReactNode; padded?: boolean }) {
+export function Screen({ children, padded = true, scrollEnabled }: { children: ReactNode; padded?: boolean; scrollEnabled?: boolean }) {
   return (
     <ScrollView
+      scrollEnabled={scrollEnabled}
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
@@ -290,7 +291,7 @@ export function Chips<T extends string>({
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(it.value)}
-            style={({ pressed }) => [s.chip, on && s.chipOn, pressed && { opacity: 0.6 }]}
+            style={({ pressed }) => [s.chip, on && { backgroundColor: colors.primary, borderColor: "transparent" }, pressed && { opacity: 0.6 }]}
           >
             <Text style={{ color: on ? colors.onPrimary : colors.text, fontWeight: on ? "600" : "400" }}>{it.label}</Text>
           </Pressable>
@@ -528,7 +529,6 @@ export const s = StyleSheet.create({
   error: { color: colors.expense, fontSize: 13 },
   help: { color: colors.muted, fontSize: 13 },
   chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, minHeight: 44, justifyContent: "center" },
-  chipOn: { backgroundColor: colors.primary, borderColor: "transparent" },
   button: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", paddingVertical: 14, paddingHorizontal: 18, borderRadius: 14, minHeight: 48 },
   sheetHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16 },
   option: { flexDirection: "row", alignItems: "center", gap: 12, paddingRight: 16, paddingVertical: 12, minHeight: 52 },
