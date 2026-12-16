@@ -17,6 +17,8 @@ export interface WatchExpense {
   amount: string;
   note: string;
   date: number;
+  /** Solo desde Apple Pay (atajo "Registrar compra"): nombre de la tarjeta de Wallet. */
+  card?: string;
 }
 
 const native = requireOptionalNativeModule<AppShortcutsNative>("AppShortcuts");

@@ -4,9 +4,13 @@ import Svg, { Circle, G, Line, Path, Polyline, Rect, Text as SvgText } from "rea
 import { usePref } from "./prefs";
 import { colors } from "./theme";
 
-/** Montos cortos para ejes: 12.5k, 1.2M. Recibe centavos. */
-export function compact(minor: number, locale = "es"): string {
-  return new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(minor / 100);
+/** Montos cortos para ejes: 12.5k, 1.2M. Recibe centavos. A mano: Hermes ignora notation "compact" y devolvía "26.600". */
+export function compact(minor: number): string {
+  const v = minor / 100;
+  const abs = Math.abs(v);
+  const [n, unit] = abs >= 1e6 ? [v / 1e6, "M"] : abs >= 1e3 ? [v / 1e3, "k"] : [v, ""];
+  // Punto decimal como en los montos ($26,600.00): "es" a secas daría "26,6k".
+  return (unit ? String(Math.round(n * 10) / 10) : String(Math.round(n))) + unit;
 }
 
 function useWidth(): [number, (e: { nativeEvent: { layout: { width: number } } }) => void] {
@@ -55,7 +59,7 @@ function Axis({ w, y, max, min, locale }: { w: number; y: (v: number) => number;
         <G key={i}>
           <Line x1={PAD.left} x2={w - PAD.right} y1={y(v)} y2={y(v)} stroke={colors.border} strokeWidth={1} />
           <SvgText x={PAD.left - 6} y={y(v) + 4} fontSize={11} fill={colors.faint} textAnchor="end">
-            {hidden && v !== 0 ? "•••" : compact(v, locale)}
+            {hidden && v !== 0 ? "•••" : compact(v)}
           </SvgText>
         </G>
       ))}

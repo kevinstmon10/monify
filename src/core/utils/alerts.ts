@@ -4,6 +4,7 @@ import { isDebtAccount, nextMonthDay } from "./debts";
 import { startOfMonth } from "./dates";
 import { budgetProgress } from "./money";
 import { visiblePending } from "./savings";
+import { detectSubscriptions } from "./subscriptions";
 
 const DAY = 24 * 3600 * 1000;
 
@@ -12,11 +13,12 @@ export type AppAlert =
   | { id: string; kind: "recurringSoon"; rule: RecurringRule; date: Millis }
   | { id: string; kind: "budget"; budget: Budget; ratio: number; spent: number; limit: number }
   | { id: string; kind: "cardDue"; account: Account; date: Millis; owed: number }
-  | { id: string; kind: "invite"; sharedId: string; name: string; ownerName: string };
+  | { id: string; kind: "invite"; sharedId: string; name: string; ownerName: string }
+  | { id: string; kind: "priceUp"; note: string; amount: number; previous: number; date: Millis };
 
 /**
  * Avisos activos: ahorros por confirmar, recurrentes en los próximos 2 días,
- * presupuestos al 90 % o más y tarjetas con pago en los próximos 3 días.
+ * presupuestos al 90 % o más, tarjetas con pago en los próximos 3 días y suscripciones que subieron.
  * El `id` incluye la fecha o el umbral, así un aviso ya mostrado no se repite.
  */
 export function computeAlerts(input: {
@@ -58,6 +60,11 @@ export function computeAlerts(input: {
     if (a.archived || !isDebtAccount(a) || !a.dueDay || owed <= 0) continue;
     const date = nextMonthDay(a.dueDay, now);
     if (date - now <= 3 * DAY) out.push({ id: `card_${a.id}_${date}`, kind: "cardDue", account: a, date, owed });
+  }
+  // Suscripciones que subieron en su último cargo (de las dos últimas semanas, para no avisar tarde).
+  for (const s of detectSubscriptions(input.transactions, input.recurring, now)) {
+    if (s.increased && now - s.lastDate <= 14 * DAY)
+      out.push({ id: `subup_${s.key}_${s.lastDate}`, kind: "priceUp", note: s.note, amount: s.amount, previous: s.previousAmount, date: s.lastDate });
   }
   return out;
 }

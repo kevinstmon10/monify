@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { KeyboardAvoidingView, Text, TextInput } from "react-native";
 import { answerQuestion, parseQuestion } from "@core/utils/ask";
@@ -13,9 +13,11 @@ const MAX_ROWS = 30;
 /** Preguntas en tus palabras ("¿cuánto gasté en Uber en noviembre?"), respondidas en el teléfono. */
 export default function Ask() {
   const { transactions, categories, categoryById, money, t, locale } = useFinance();
-  const [text, setText] = useState("");
+  // Un ejemplo tocado en "Más" llega como ?q= y se responde de inmediato.
+  const { q: initial = "" } = useLocalSearchParams<{ q?: string }>();
+  const [text, setText] = useState(initial);
   // La hora se toma al preguntar ("hoy", "este mes" se calculan desde ahí).
-  const [asked, setAskedState] = useState({ text: "", at: 0 });
+  const [asked, setAskedState] = useState(() => ({ text: initial, at: initial ? Date.now() : 0 }));
   const setAsked = (q: string) => setAskedState({ text: q, at: Date.now() });
   const result = useMemo(() => {
     if (!asked.text.trim()) return null;

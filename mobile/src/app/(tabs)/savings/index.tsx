@@ -1,40 +1,94 @@
 import { router, Stack } from "expo-router";
-import { Switch, Text, View } from "react-native";
-import { savingsRepo } from "@core/services/finance";
+import { useMemo } from "react";
+import { Text, View } from "react-native";
 import type { SavingsRule } from "@core/types/finance";
-import { categoryPath, categoryWithChildren } from "@core/utils/categories";
-import { isScheduled, nextSavingsAmount, projectSavings, rollForward, savingsAnchor, savingsEndExclusive } from "@core/utils/savings";
+import { addMonths, startOfMonth } from "@core/utils/dates";
+import { compoundGrowth, emergencyFund } from "@core/utils/cushion";
+import { accountBalances } from "@core/utils/money";
+import { isScheduled, nextSavingsAmount, upcomingSavings } from "@core/utils/savings";
+import { LineChart } from "../../../charts";
 import { useFinance } from "../../../finance";
-import { db } from "../../../lib/firebase";
+import { setPref, useEmergencyMonths } from "../../../prefs";
+import { isEnded, useSavingsText } from "../../../savingsUi";
 import { colors } from "../../../theme";
-import { Big, Button, Card, CatIcon, Empty, HeaderButton, Muted, Progress, Screen, showSaveError } from "../../../ui";
+import { Big, Button, Card, CatIcon, Chips, Empty, HeaderButton, Icon, ListCard, Muted, Progress, Row, Screen, SectionHeader, Stat } from "../../../ui";
 import { PendingSavings } from "../../../widgets";
 
-const isEnded = (r: SavingsRule, now = Date.now()) => {
-  const end = savingsEndExclusive(r);
-  return end !== undefined && now >= end;
-};
-
-const STATUS_COLOR = { good: colors.income, done: colors.income, tight: colors.warning, behind: colors.expense } as const;
+const MONTHS = 6;
 
 export default function Savings() {
-  const { uid, savings, categories, categoryTree, accounts, accountById, categoryById, transactions, recurring, money, t, locale } = useFinance();
+  const { savings, categoryTree, accounts, accountById, categoryById, money, t, locale } = useFinance();
+  const text = useSavingsText();
   const total = savings.reduce((s, r) => s + r.totalSaved, 0);
   const canCreate = categoryTree.some((n) => n.category.kind === "income") && accounts.filter((a) => !a.archived).length > 1;
-  const fmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
   const short = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
+  const monthFmt = new Intl.DateTimeFormat(locale, { month: "short" });
 
-  const toggle = (r: SavingsRule, active: boolean) =>
-    savingsRepo
-      .update(db, uid, r.id, {
-        active,
-        // Al reanudar no se aparta lo que ocurrió durante la pausa.
-        ...(active ? (isScheduled(r) && r.frequency && r.nextRun !== undefined ? { nextRun: rollForward(r.nextRun, r.frequency, Date.now(), savingsAnchor(r)) } : { cursor: Date.now() }) : {}),
-      })
-      .catch((e) => showSaveError(e, t));
+  // Activos primero; los pausados y terminados abajo para no mezclar lo que sí está apartando.
+  const running = savings.filter((r) => r.active && !isEnded(r));
+  const stopped = savings.filter((r) => !r.active || isEnded(r));
+  const groups = [
+    { title: t("savings.groupActive"), list: running },
+    { title: t("savings.groupStopped"), list: stopped },
+  ].filter((g) => g.list.length);
 
-  const describe = (r: SavingsRule) =>
-    r.mode === "fixed" ? t("savings.fixedDesc", { amount: money(r.amount) }) : t("savings.incrementalDesc", { amount: money(r.amount), step: money(r.step ?? 0) });
+  // Lo ahorrado hoy más lo que el calendario apartará al cierre de cada uno de los próximos meses.
+  const growth = useMemo(() => {
+    const now = Date.now();
+    const first = startOfMonth(now);
+    const dated = upcomingSavings(savings, now, 400).filter((u) => u.date !== undefined);
+    const ends = Array.from({ length: MONTHS + 1 }, (_, i) => addMonths(first, i + 1));
+    const values = ends.map((end) => total + dated.filter((u) => u.date! < end).reduce((s, u) => s + u.amount, 0));
+    return { labels: ends.map((e) => monthFmt.format(addMonths(e, -1))), values, next: dated[0] };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savings, total, locale]);
+  const onlyScheduled = running.some((r) => !isScheduled(r));
+  // Con rendimientos: la tasa promedio de las cuentas donde se aparta (si alguna tiene tasa).
+  const rates = [...new Set(running.map((r) => r.accountId))].map((id) => accountById.get(id)?.interestRate ?? 0).filter((x) => x > 0);
+  const rate = rates.length ? rates.reduce((s, x) => s + x, 0) / rates.length : 0;
+  const withYield = rate ? compoundGrowth(total, growth.values.map((v, i) => v - (i ? growth.values[i - 1] : total)), rate) : null;
+
+  const row = (r: SavingsRule, i: number, list: SavingsRule[]) => {
+    const ended = isEnded(r);
+    const cat = categoryById.get(r.categoryId);
+    const sched = isScheduled(r);
+    const round = r.trigger === "roundup";
+    // Estado con texto e icono (no solo atenuado): pausado, terminado o cuándo toca el siguiente.
+    const state = ended ? { icon: "flag" as const, label: t("savings.ended"), color: colors.muted } : !r.active ? { icon: "pause" as const, label: t("savings.paused"), color: colors.warning } : null;
+    return (
+      <Row
+        key={r.id}
+        last={i === list.length - 1}
+        onPress={() => router.push({ pathname: "/savings/[id]", params: { id: r.id } })}
+        left={<CatIcon icon={sched ? "event_repeat" : round ? "savings" : cat?.icon} color={state ? colors.faint : sched || round ? colors.primary : cat?.color} />}
+        title={r.name}
+        subtitle={
+          <View style={{ gap: 2 }}>
+            <Text style={{ fontSize: 13, color: colors.muted }} numberOfLines={1}>
+              {text.how(r)} → {accountById.get(r.accountId)?.name ?? "—"}
+            </Text>
+            {state && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <Icon name={state.icon} size={14} color={state.color} />
+                <Text style={{ fontSize: 13, fontWeight: "600", color: state.color }}>{state.label}</Text>
+              </View>
+            )}
+          </View>
+        }
+        right={
+          <View style={{ alignItems: "flex-end", gap: 2 }}>
+            <Text style={{ fontSize: 16, fontWeight: "700", color: colors.income, fontVariant: ["tabular-nums"] }}>{money(r.totalSaved)}</Text>
+            {!state && (
+              <Text style={{ fontSize: 12, color: colors.muted, fontVariant: ["tabular-nums"] }}>
+                +{money(nextSavingsAmount(r))}
+                {sched && r.nextRun !== undefined ? ` · ${short.format(r.nextRun)}` : ""}
+              </Text>
+            )}
+          </View>
+        }
+      />
+    );
+  };
 
   return (
     <>
@@ -49,8 +103,34 @@ export default function Savings() {
           <Card>
             <Muted>{t("savings.totalAll")}</Muted>
             <Big color={colors.income}>{money(total)}</Big>
+            <View style={{ flexDirection: "row", gap: 12, marginTop: 4 }}>
+              <Stat
+                icon="event"
+                label={growth.next ? t("savings.nextShort", { date: short.format(growth.next.date!) }) : t("savings.next")}
+                value={growth.next ? money(growth.next.amount) : "—"}
+                color={colors.text}
+              />
+              <Stat icon="trending-up" label={t("savings.in6")} value={money(growth.values[MONTHS])} color={colors.primary} />
+            </View>
+            {growth.values[growth.values.length - 1] > total && (
+              <View style={{ gap: 6, marginTop: 8 }}>
+                <Text style={{ fontSize: 15, fontWeight: "600", color: colors.text }}>{t("savings.growth")}</Text>
+                <LineChart
+                  labels={growth.labels}
+                  series={[
+                    { name: t("savings.total"), color: colors.primary, values: growth.values },
+                    ...(withYield ? [{ name: t("savings.withYield", { rate: Math.round(rate * 10) / 10 }), color: colors.income, values: withYield, dashed: true }] : []),
+                  ]}
+                  area
+                  height={150}
+                  locale={locale}
+                />
+                {onlyScheduled && <Muted style={{ fontSize: 12 }}>{t("savings.onlyScheduled")}</Muted>}
+              </View>
+            )}
           </Card>
         )}
+        <EmergencyCard />
         <PendingSavings />
         {savings.length === 0 ? (
           <Card>
@@ -73,77 +153,42 @@ export default function Savings() {
             />
           </Card>
         ) : (
-          savings.map((r) => {
-            const sched = isScheduled(r);
-            const cat = categoryById.get(r.categoryId);
-            const round = r.trigger === "roundup";
-            const source = sched || round ? `${round ? `${t("savings.triggerRoundup")} · ` : ""}${accountById.get(r.fromAccountId ?? "")?.name ?? "—"}` : cat ? categoryPath(cat, categoryById) : "—";
-            const ended = isEnded(r);
-            const projection = r.endDate !== undefined ? projectSavings(r, transactions, recurring, categoryWithChildren(r.categoryId, categories)) : null;
-            const status = projection?.status;
-            return (
-              <Card key={r.id} onPress={() => router.push({ pathname: "/savings-form", params: { id: r.id } })}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 12, opacity: r.active ? 1 : 0.55 }}>
-                  <CatIcon icon={sched ? "event_repeat" : round ? "savings" : cat?.icon} color={sched || round ? colors.primary : cat?.color} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 17, fontWeight: "600", color: colors.text }} numberOfLines={1}>
-                      {r.name}
-                    </Text>
-                    <Muted style={{ fontSize: 13 }}>
-                      {source} → {accountById.get(r.accountId)?.name ?? "—"}
-                    </Muted>
-                  </View>
-                  <Switch value={r.active} onValueChange={(v) => void toggle(r, v)} trackColor={{ true: colors.primary }} accessibilityLabel={`${r.active ? t("savings.pause") : t("savings.resume")}: ${r.name}`} />
-                </View>
-                <Muted style={{ fontSize: 13 }}>
-                  {sched && r.frequency ? `${t(`savings.freq.${r.frequency}`)} · ` : ""}
-                  {describe(r)}
-                </Muted>
-                <View style={{ flexDirection: "row", gap: 12 }}>
-                  <View style={{ flex: 1 }}>
-                    <Muted style={{ fontSize: 12 }}>
-                      {ended ? t("savings.ended") : !r.active ? t("savings.paused") : sched && r.nextRun !== undefined ? t("savings.nextOn", { date: short.format(r.nextRun) }) : t("savings.next")}
-                    </Muted>
-                    <Text style={{ fontWeight: "600", color: colors.text, fontSize: 16 }}>{money(nextSavingsAmount(r))}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Muted style={{ fontSize: 12 }}>
-                      {t("savings.total")} · {t("savings.applied", { count: r.appliedCount })}
-                      {r.pending?.length ? ` · ${t("savings.pendingCount", { count: r.pending.length })}` : ""}
-                      {r.skippedCount ? ` · ${t("savings.skippedCount", { count: r.skippedCount })}` : ""}
-                    </Muted>
-                    <Text style={{ fontWeight: "600", color: colors.income, fontSize: 16 }}>{money(r.totalSaved)}</Text>
-                  </View>
-                </View>
-                {r.endDate !== undefined && (
-                  <View style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: 10, gap: 6 }}>
-                    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                      <Muted style={{ fontSize: 12 }}>{ended ? t("savings.endedOn", { date: fmt.format(r.endDate) }) : t("savings.until", { date: fmt.format(r.endDate) })}</Muted>
-                      {r.goal ? <Muted style={{ fontSize: 12 }}>{t("savings.goalLabel", { amount: money(r.goal) })}</Muted> : null}
-                    </View>
-                    {r.goal ? <Progress ratio={r.totalSaved / r.goal} color={status ? STATUS_COLOR[status] : colors.primary} /> : null}
-                    {projection && !ended && (
-                      <Text style={{ color: colors.text }}>
-                        {t("savings.projected")}: <Text style={{ fontWeight: "700" }}>{money(projection.projected)}</Text>
-                      </Text>
-                    )}
-                    {status && (
-                      <Text style={{ color: STATUS_COLOR[status], fontWeight: "600" }}>
-                        {status === "behind" || status === "tight"
-                          ? t(ended ? "savings.status.missed" : `savings.status.${status}`, { amount: money(projection?.shortfall ?? 0) })
-                          : t(`savings.status.${status}`)}
-                      </Text>
-                    )}
-                    {!ended && projection?.suggested !== undefined && projection.suggested > 0 && (
-                      <Muted style={{ fontSize: 12 }}>{t(r.mode === "fixed" ? "savings.suggestFixed" : "savings.suggestStep", { amount: money(projection.suggested) })}</Muted>
-                    )}
-                  </View>
-                )}
-              </Card>
-            );
-          })
+          groups.map((g) => (
+            <View key={g.title} style={{ gap: 8 }}>
+              <SectionHeader title={g.title} />
+              <ListCard>{g.list.map(row)}</ListCard>
+            </View>
+          ))
         )}
       </Screen>
     </>
+  );
+}
+
+/** Fondo de emergencia: cuántos meses de gastos cubre lo que tienes disponible, contra una meta de 3 o 6. */
+function EmergencyCard() {
+  const { accounts, transactions, money, t } = useFinance();
+  const target = useEmergencyMonths();
+  const f = useMemo(() => emergencyFund(accounts, accountBalances(accounts, transactions), transactions), [accounts, transactions]);
+  if (f.months === null) return null;
+  const goal = f.monthly * target;
+  const missing = Math.max(0, goal - f.liquid);
+  const color = f.months >= target ? colors.income : f.months >= 1 ? colors.warning : colors.expense;
+  return (
+    <Card>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Icon name="health-and-safety" size={22} color={color} />
+        <Text style={{ flex: 1, fontSize: 17, fontWeight: "600", color: colors.text }}>{t("emergency.title")}</Text>
+      </View>
+      <Text style={{ fontSize: 15, color: colors.text }}>
+        {t("emergency.covers", { months: (Math.floor(f.months * 10) / 10).toString() })}
+      </Text>
+      <Progress ratio={f.liquid / goal} color={color} />
+      <Muted style={{ fontSize: 13 }}>
+        {missing > 0 ? t("emergency.missing", { amount: money(missing), months: target }) : t("emergency.done", { months: target })}
+      </Muted>
+      <Muted style={{ fontSize: 12 }}>{t("emergency.basis", { liquid: money(f.liquid), monthly: money(f.monthly) })}</Muted>
+      <Chips items={[{ value: "3", label: t("emergency.goal", { months: 3 }) }, { value: "6", label: t("emergency.goal", { months: 6 }) }]} value={String(target)} onChange={(v) => void setPref("emergency", Number(v))} />
+    </Card>
   );
 }

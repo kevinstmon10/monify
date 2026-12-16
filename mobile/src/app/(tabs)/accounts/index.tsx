@@ -1,8 +1,9 @@
 import { router, Stack } from "expo-router";
-import { useMemo } from "react";
-import { Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Pressable, Text, View } from "react-native";
 import { accountsRepo } from "@core/services/finance";
 import type { Account } from "@core/types/finance";
+import { monthlyYield } from "@core/utils/cushion";
 import { isDebtAccount, nextMonthDay } from "@core/utils/debts";
 import { accountBalances, accountInUse } from "@core/utils/money";
 import { useFinance } from "../../../finance";
@@ -10,7 +11,7 @@ import { db } from "../../../lib/firebase";
 import { ACCOUNT_ICON } from "../../../rows";
 import { colors } from "../../../theme";
 import { accountBrand } from "@core/brands";
-import { actionSheet, Big, BrandIcon, Button, Card, CatIcon, confirm, Empty, HeaderButton, ListCard, Muted, Progress, Row, Screen, showSaveError, Title } from "../../../ui";
+import { actionSheet, Big, BrandIcon, Button, Card, CatIcon, confirm, Empty, HeaderButton, Icon, ListCard, Muted, Progress, Row, Screen, SectionHeader, showSaveError, Stat } from "../../../ui";
 
 
 export default function Accounts() {
@@ -22,6 +23,15 @@ export default function Accounts() {
   const total = accounts.filter((a) => !a.archived).reduce((s, a) => s + (balances[a.id] ?? 0), 0);
   const dayFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
   const canTransfer = accounts.filter((a) => !a.archived).length >= 2;
+  const cashAccounts = active.filter((a) => !isDebtAccount(a));
+  const debtAccounts = active.filter(isDebtAccount);
+  const sum = (list: Account[]) => list.reduce((s, a) => s + (balances[a.id] ?? 0), 0);
+  // Lo que tienes y lo que debes por separado: el total neto solo esconde la deuda.
+  const live = accounts.filter((a) => !a.archived).map((a) => balances[a.id] ?? 0);
+  const assets = live.reduce((s, b) => s + Math.max(0, b), 0);
+  const debts = live.reduce((s, b) => s + Math.max(0, -b), 0);
+  const [showArchived, setShowArchived] = useState(false);
+  const yieldPerMonth = monthlyYield(accounts, balances);
 
   function menu(a: Account) {
     const used = accountInUse(a.id, { transactions, recurring, savings });
@@ -54,7 +64,7 @@ export default function Accounts() {
         : shareInfo?.invites.length
           ? t("shared.waiting", { n: shareInfo.invites.length })
           : t("shared.alone")
-      : `${t(`accounts.type.${a.type}`)}${isDebtAccount(a) && a.dueDay ? ` · ${t("debts.payBy", { date: dayFmt.format(nextMonthDay(a.dueDay)) })}` : ""}`;
+      : `${t(`accounts.type.${a.type}`)}${isDebtAccount(a) && a.dueDay ? ` · ${t("debts.payBy", { date: dayFmt.format(nextMonthDay(a.dueDay)) })}` : ""}${!isDebtAccount(a) && a.interestRate ? ` · ${t("accounts.yieldShort", { rate: a.interestRate })}` : ""}`;
     return (
       <Row
         key={a.id}
@@ -80,7 +90,7 @@ export default function Accounts() {
             ) : null}
           </View>
         }
-        right={<Text style={{ fontWeight: "600", fontSize: 16, color: bal < 0 ? colors.expense : colors.text }}>{money(bal)}</Text>}
+        right={<Text style={{ fontWeight: "600", fontSize: 16, color: bal < 0 ? colors.expense : colors.text, fontVariant: ["tabular-nums"] }}>{money(bal)}</Text>}
       />
     );
   };
@@ -97,9 +107,21 @@ export default function Accounts() {
         <Card>
           <Muted>{t("accounts.total")}</Muted>
           <Big color={total < 0 ? colors.expense : colors.text}>{money(total)}</Big>
+          {yieldPerMonth > 0 && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <Icon name="trending-up" size={16} color={colors.income} />
+              <Muted style={{ fontSize: 13 }}>{t("accounts.yieldMonth", { amount: money(yieldPerMonth) })}</Muted>
+            </View>
+          )}
+          {debts > 0 && (
+            <View style={{ flexDirection: "row", gap: 12, marginTop: 4 }}>
+              <Stat icon="account-balance-wallet" label={t("nw.assets")} value={money(assets)} color={colors.income} />
+              <Stat icon="credit-card" label={t("nw.debts")} value={money(debts)} color={colors.expense} />
+            </View>
+          )}
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
             <Button small kind="secondary" icon="swap-horiz" label={t("accounts.transfer")} disabled={!canTransfer} onPress={() => router.push({ pathname: "/tx", params: { type: "transfer" } })} />
-            {active.some(isDebtAccount) && <Button small kind="secondary" icon="request-quote" label={t("debts.plan")} onPress={() => router.navigate("/more/debts")} />}
+            {debtAccounts.length > 0 && <Button small kind="secondary" icon="request-quote" label={t("debts.plan")} onPress={() => router.navigate("/more/debts")} />}
           </View>
         </Card>
 
@@ -108,23 +130,52 @@ export default function Accounts() {
             <Empty icon="account-balance-wallet" title={t("accounts.emptyTitle")} desc={t("accounts.emptyDesc")} />
           </Card>
         ) : (
-          <ListCard>{active.map(row)}</ListCard>
+          // Separadas por lo que son: dinero disponible vs. lo que se debe.
+          [
+            { title: t("accounts.cashBanks"), list: cashAccounts },
+            { title: t("accounts.cardsLoans"), list: debtAccounts },
+          ]
+            .filter((g) => g.list.length)
+            .map((g) => (
+              <View key={g.title} style={{ gap: 8 }}>
+                <SectionHeader title={g.title} right={<Text style={{ fontSize: 13, fontWeight: "600", color: colors.muted, fontVariant: ["tabular-nums"] }}>{money(sum(g.list))}</Text>} />
+                <ListCard>{g.list.map(row)}</ListCard>
+              </View>
+            ))
         )}
 
-        <Title right={<HeaderButton icon="group-add" label={t("shared.new")} onPress={() => router.push("/shared-form")} />}>{t("shared.title")}</Title>
-        {shared.length === 0 ? (
-          <Card>
-            <Muted>{t("shared.emptyDesc")}</Muted>
-            <Button small kind="secondary" icon="group-add" label={t("shared.new")} onPress={() => router.push("/shared-form")} />
-          </Card>
-        ) : (
-          <ListCard>{shared.map(row)}</ListCard>
-        )}
+        <View style={{ gap: 8 }}>
+          <SectionHeader
+            title={t("shared.title")}
+            right={
+              <Pressable accessibilityRole="button" accessibilityLabel={t("shared.new")} hitSlop={8} onPress={() => router.push("/shared-form")} style={({ pressed }) => ({ minHeight: 44, minWidth: 44, alignItems: "flex-end", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+                <Icon name="group-add" size={22} color={colors.primary} />
+              </Pressable>
+            }
+          />
+          {shared.length === 0 ? (
+            <Card>
+              <Muted>{t("shared.emptyDesc")}</Muted>
+              <Button small kind="secondary" icon="group-add" label={t("shared.new")} onPress={() => router.push("/shared-form")} />
+            </Card>
+          ) : (
+            <ListCard>{shared.map(row)}</ListCard>
+          )}
+        </View>
 
+        {/* Las archivadas no se usan a diario: plegadas hasta que se pidan. */}
         {archived.length > 0 && (
           <>
-            <Title>{t("accounts.archived")}</Title>
-            <ListCard>{archived.map(row)}</ListCard>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showArchived }}
+              onPress={() => setShowArchived((x) => !x)}
+              style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", alignSelf: "center", gap: 4, minHeight: 44, paddingHorizontal: 12, opacity: pressed ? 0.5 : 1 })}
+            >
+              <Text style={{ color: colors.primary, fontWeight: "600" }}>{t(showArchived ? "accounts.hideArchived" : "accounts.showArchived", { n: archived.length })}</Text>
+              <Icon name={showArchived ? "expand-less" : "expand-more"} size={20} color={colors.primary} />
+            </Pressable>
+            {showArchived && <ListCard>{archived.map(row)}</ListCard>}
           </>
         )}
       </Screen>

@@ -1,6 +1,7 @@
 "use client";
 
 import CreditCardRounded from "@mui/icons-material/CreditCardRounded";
+import TrendingUpRounded from "@mui/icons-material/TrendingUpRounded";
 import DonutSmallRounded from "@mui/icons-material/DonutSmallRounded";
 import EventRepeatRounded from "@mui/icons-material/EventRepeatRounded";
 import GroupAddRounded from "@mui/icons-material/GroupAddRounded";
@@ -99,6 +100,14 @@ export function NotificationBell() {
           href: "/debts",
           Icon: CreditCardRounded,
           color: "warning.main",
+        };
+      case "priceUp":
+        return {
+          title: t("notify.subUpTitle", { name: a.note }),
+          body: t("notify.subUpBody", { amount: money(a.amount), prev: money(a.previous) }),
+          href: "/recurring",
+          Icon: TrendingUpRounded,
+          color: "error.main",
         };
     }
   };

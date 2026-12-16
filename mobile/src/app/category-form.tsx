@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Pressable, View } from "react-native";
 import { CATEGORY_COLORS, CATEGORY_ICONS } from "@core/defaults";
 import { categoriesRepo } from "@core/services/finance";
 import type { CategoryKind } from "@core/types/finance";
+import { bucketOf, type Bucket } from "@core/utils/budgetRule";
 import { useFinance } from "../finance";
 import { db } from "../lib/firebase";
 import { colors, lines } from "../theme";
@@ -20,6 +21,9 @@ export default function CategoryForm() {
   const [icon, setIcon] = useState(editing?.icon ?? "category");
   const [color, setColor] = useState(editing?.color ?? parentFromParams?.color ?? CATEGORY_COLORS[0]);
   const [parentId, setParentId] = useState(editing?.parentId && categoryById.has(editing.parentId) ? editing.parentId : (params.parentId ?? ""));
+  // Sin tocar se hereda (principal o predeterminado) y no se guarda nada.
+  const [bucket, setBucket] = useState<Bucket | undefined>(editing?.bucket);
+  const shownBucket = bucket ?? bucketOf(editing?.id ?? (parentId || undefined), categoryById);
   const [nameErr, setNameErr] = useState(false);
   const [saving, setSaving] = useState(false);
   const childrenOf = (id: string) => categories.filter((c) => c.parentId === id);
@@ -33,7 +37,7 @@ export default function CategoryForm() {
     if (!n) return;
     setSaving(true);
     try {
-      const data = { name: n, kind, icon, color };
+      const data = { name: n, kind, icon, color, ...(kind === "expense" && bucket ? { bucket } : {}) };
       if (editing) await categoriesRepo.update(db, uid, editing.id, { ...data, parentId: parentId || null });
       else await categoriesRepo.create(db, uid, { ...data, parentId: parentId || undefined });
       router.back();
@@ -84,6 +88,20 @@ export default function CategoryForm() {
               setParentId("");
             }}
           />
+        )}
+        {kind === "expense" && (
+          <>
+            <Label>{t("rule503020.bucket")}</Label>
+            <Chips
+              items={[
+                { value: "needs", label: t("rule503020.needs") },
+                { value: "wants", label: t("rule503020.wants") },
+              ]}
+              value={shownBucket}
+              onChange={(v) => setBucket(v as Bucket)}
+            />
+            <Help>{t("rule503020.bucketHelp")}</Help>
+          </>
         )}
         {hasChildren ? (
           <Help>{t("categories.hasSubs")}</Help>

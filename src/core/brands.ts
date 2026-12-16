@@ -111,3 +111,18 @@ export const brandById = (id: string | undefined) => (id ? byId.get(id) : undefi
 
 /** Banco de una cuenta: el elegido o, si no hay, el que se lee en su nombre. */
 export const accountBrand = (a: { bank?: string; name: string }) => brandById(a.bank) ?? findBrand(BANKS, a.name);
+
+/**
+ * Cuenta de una tarjeta de Wallet ("BBVA Azul", "Nu"): primero por nombre de cuenta dentro del
+ * de la tarjeta, luego por banco. Solo si hay una sola candidata, para no adivinar entre dos.
+ */
+export function accountForCard<T extends { id: string; name: string; bank?: string; archived?: boolean; sharedId?: string }>(accounts: T[], card: string | undefined): T | undefined {
+  if (!card?.trim()) return undefined;
+  const live = accounts.filter((a) => !a.archived && !a.sharedId);
+  const w = words(card);
+  const byName = live.filter((a) => words(a.name).trim() && w.includes(words(a.name)));
+  if (byName.length === 1) return byName[0];
+  const bank = findBrand(BANKS, card);
+  const byBank = bank ? live.filter((a) => accountBrand(a)?.id === bank.id) : [];
+  return byBank.length === 1 ? byBank[0] : undefined;
+}

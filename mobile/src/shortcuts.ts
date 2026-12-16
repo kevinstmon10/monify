@@ -1,5 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useRef } from "react";
+import { accountForCard } from "@core/brands";
 import { DEFAULT_ACCOUNT_ID } from "@core/defaults";
 import { transactionsRepo } from "@core/services/finance";
 import { trainCategoryModel } from "@core/utils/classify";
@@ -131,8 +132,8 @@ export function useWatchInbox() {
         const items = takeWatchExpenses();
         if (!items.length) return;
         const d = latest.current;
-        const account = d.accounts.find((a) => a.id === DEFAULT_ACCOUNT_ID && !a.archived) ?? d.accounts.find((a) => !a.archived && !a.sharedId);
-        if (!account) return;
+        const fallback = d.accounts.find((a) => a.id === DEFAULT_ACCOUNT_ID && !a.archived) ?? d.accounts.find((a) => !a.archived && !a.sharedId);
+        if (!fallback) return;
         const model = trainCategoryModel(d.transactions, "expense");
         for (const it of items) {
           const amount = Math.round(Number(it.amount) * 100);
@@ -141,6 +142,8 @@ export function useWatchInbox() {
             continue;
           }
           const note = it.note.trim();
+          // Compras de Apple Pay: la cuenta de esa tarjeta si se reconoce; si no, la predeterminada.
+          const account = accountForCard(d.accounts, it.card) ?? fallback;
           const categoryId = suggestCategory(d.profile?.rules, model, "expense", note, d.categoryById);
           await transactionsRepo.create(db, uid, {
             type: "expense",

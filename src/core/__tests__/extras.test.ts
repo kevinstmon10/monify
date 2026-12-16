@@ -8,6 +8,7 @@ import { budgetProgress } from "../utils/money";
 import { netWorthHistory, pendingInstallments } from "../utils/networth";
 import { applyRules } from "../utils/rules";
 import { planSavings, roundupAmount } from "../utils/savings";
+import { accountForCard } from "../brands";
 
 const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime();
 const NOW = at(2026, 12, 15);
@@ -143,5 +144,24 @@ describe("brand logos", () => {
     const { BRAND_LOGOS } = await import("../brandLogos");
     const { brandById } = await import("../brands");
     for (const id of Object.keys(BRAND_LOGOS)) expect(brandById(id), id).toBeDefined();
+  });
+});
+
+describe("accountForCard", () => {
+  const accounts = [
+    { id: "a", name: "Nomina", bank: "santander" },
+    { id: "b", name: "Tarjeta Nu" },
+    { id: "c", name: "BBVA Azul" },
+    { id: "d", name: "BBVA Oro", archived: true },
+  ];
+  it("matches by account name or by a single bank", () => {
+    expect(accountForCard(accounts, "BBVA Azul")?.id).toBe("c");
+    expect(accountForCard(accounts, "Nu")?.id).toBe("b");
+    expect(accountForCard(accounts, "Santander LikeU")?.id).toBe("a");
+  });
+  it("does not guess", () => {
+    expect(accountForCard(accounts, "HSBC")).toBeUndefined();
+    expect(accountForCard(accounts, "")).toBeUndefined();
+    expect(accountForCard([...accounts, { id: "e", name: "Santander Free", bank: "santander" }], "Santander LikeU")).toBeUndefined();
   });
 });

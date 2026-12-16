@@ -51,6 +51,41 @@ struct AddExpenseIntent: AppIntent {
   }
 }
 
+/// Para la automatización de Atajos "Transacción" (Wallet/Apple Pay): guarda la compra sin abrir la app.
+/// Va a la misma cola que los gastos del Apple Watch; Monify la registra al abrirse (useWatchInbox).
+struct LogPurchaseIntent: AppIntent {
+  static let title: LocalizedStringResource = "Registrar compra"
+  static let description = IntentDescription("Guarda una compra en Monify sin abrir la app. Úsala en la automatización \"Transacción\" de Wallet.")
+  static let openAppWhenRun = false
+
+  @Parameter(title: "Monto") var amount: Double
+  @Parameter(title: "Comercio") var merchant: String?
+  @Parameter(title: "Tarjeta") var card: String?
+
+  static var parameterSummary: some ParameterSummary {
+    Summary("Registrar compra de \(\.$amount) en \(\.$merchant)") { \.$card }
+  }
+
+  @MainActor
+  func perform() async throws -> some IntentResult & ProvidesDialog {
+    // Mismas reglas que lo que llega del reloj: monto positivo y textos cortos.
+    guard amount > 0, amount < 1_000_000_000 else { return .result(dialog: "Monto no válido") }
+    let value = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), amount)
+    let note = String((merchant ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+    var q = UserDefaults.standard.array(forKey: "monify.watch.queue") as? [[String: Any]] ?? []
+    q.append([
+      "id": UUID().uuidString,
+      "amount": value,
+      "note": note,
+      "card": String((card ?? "").prefix(60)),
+      "date": Date().timeIntervalSince1970 * 1000,
+    ])
+    UserDefaults.standard.set(Array(q.suffix(200)), forKey: "monify.watch.queue")
+    NotificationCenter.default.post(name: Notification.Name("MonifyWatchExpense"), object: nil)
+    return .result(dialog: IntentDialog("Anotado en Monify: \(value)\(note.isEmpty ? "" : " · \(note)")"))
+  }
+}
+
 struct AddIncomeIntent: AppIntent {
   static let title: LocalizedStringResource = "Anotar ingreso"
   static let description = IntentDescription("Abre Monify con un ingreso nuevo listo para guardar.")

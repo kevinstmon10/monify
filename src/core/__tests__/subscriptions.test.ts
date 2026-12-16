@@ -34,3 +34,15 @@ describe("detectSubscriptions", () => {
     expect(s.tracked).toBe(true);
   });
 });
+
+describe("aviso de suscripción más cara", () => {
+  it("avisa solo si el cargo que subió es reciente", async () => {
+    const { computeAlerts } = await import("../utils/alerts");
+    const base = { savings: [], recurring: [], budgets: [], accounts: [], balances: {}, categories: [] };
+    // Sube en el tercer cargo: hace 7 días (avisa) o hace 35 (ya no).
+    const spotify = (m: number) => [tx("Spotify", 11500, at(2026, m, 8)), tx("Spotify", 11500, at(2026, m + 1, 8)), tx("Spotify", 12900, at(2026, m + 2, 8))];
+    const fresh = computeAlerts({ ...base, transactions: spotify(10), now }).filter((a) => a.kind === "priceUp");
+    expect(fresh).toMatchObject([{ note: "Spotify", amount: 12900, previous: 11500 }]);
+    expect(computeAlerts({ ...base, transactions: spotify(9), now }).filter((a) => a.kind === "priceUp")).toEqual([]);
+  });
+});

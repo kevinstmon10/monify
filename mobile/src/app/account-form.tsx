@@ -32,6 +32,8 @@ export default function AccountForm() {
   const [saving, setSaving] = useState(false);
   const debt = isDebtAccount({ type });
   const card = type === "credit_card";
+  // Bancos, ahorro e inversión usan la misma tasa anual como rendimiento (en deudas es el interés que cobran).
+  const earns = type === "bank" || type === "savings" || type === "investment";
 
   async function save() {
     let minor: number | undefined;
@@ -58,7 +60,7 @@ export default function AccountForm() {
     const sDay = card ? optDay(statementDay) : null;
     const dDay = debt ? optDay(dueDay) : null;
     const mp = debt ? optMoney(minPay) : null;
-    const r = debt && rate.trim() ? Number(rate.replace(",", ".")) : null;
+    const r = (debt || earns) && rate.trim() ? Number(rate.replace(",", ".")) : null;
     const errs = {
       name: !name.trim(),
       initial: minor === undefined,
@@ -132,6 +134,9 @@ export default function AccountForm() {
             <Field label={`${t("debts.rate")} (%)`} value={rate} onChangeText={setRate} keyboardType="decimal-pad" help={t("debts.rateHelp")} error={err.rate ? t("tx.invalidAmount") : undefined} />
             <AmountField label={t("debts.minPayment")} value={minPay} onChangeText={setMinPay} placeholder={t("common.optional")} error={err.minPay ? t("tx.invalidAmount") : undefined} />
           </>
+        )}
+        {earns && (
+          <Field label={t("accounts.yield")} value={rate} onChangeText={setRate} keyboardType="decimal-pad" placeholder={t("common.optional")} help={t("accounts.yieldHelp")} error={err.rate ? t("tx.invalidAmount") : undefined} />
         )}
         <Button label={saving ? t("common.saving") : t("common.save")} onPress={save} disabled={saving} />
       </Screen>

@@ -1,28 +1,59 @@
 import { router, Stack } from "expo-router";
-import { Alert, Image, Text, View } from "react-native";
+import type { ColorValue } from "react-native";
+import { Alert, Image, Pressable, ScrollView, Text, View } from "react-native";
 import { logOut, useFinance } from "../../../finance";
 import { colors } from "../../../theme";
-import { CatIcon, ListCard, Row, Screen } from "../../../ui";
+import { CatIcon, Icon, ListCard, Row, Screen, SectionHeader } from "../../../ui";
 
+type Item = { href: string; icon: string; label: string };
+
+/** Herramientas agrupadas por tarea (como Ajustes de iOS): 15 opciones sueltas costaban encontrar. */
 export default function More() {
   const { t, me, profile } = useFinance();
-  const items: { href: string; icon: string; color: string; label: string }[] = [
-    { href: "/more/ask", icon: "chat", color: "#8B5CF6", label: t("ask.title") },
-    { href: "/more/reports", icon: "insights", color: "#6A4CE2", label: t("nav.reports") },
-    { href: "/more/budgets", icon: "pie_chart", color: "#F47230", label: t("nav.budgets") },
-    { href: "/more/calendar", icon: "calendar_month", color: "#2563EB", label: t("cal.title") },
-    { href: "/more/networth", icon: "account_balance", color: "#059669", label: t("nw.title") },
-    { href: "/more/recurring", icon: "event_repeat", color: "#257DE0", label: t("nav.recurring") },
-    { href: "/more/subscriptions", icon: "subscriptions", color: "#D6336C", label: t("subs.title") },
-    { href: "/more/installments", icon: "credit_score", color: "#7C3AED", label: t("msi.title") },
-    { href: "/more/owed", icon: "call_split", color: "#0891B2", label: t("split.title") },
-    { href: "/more/trips", icon: "flight", color: "#EA580C", label: t("trips.title") },
-    { href: "/import", icon: "upload_file", color: "#0E9F6E", label: t("import.title") },
-    { href: "/more/rules", icon: "rule", color: "#0D9488", label: t("rules.title") },
-    { href: "/more/debts", icon: "request_quote", color: "#EC4647", label: t("debts.title") },
-    { href: "/more/categories", icon: "category", color: "#00B894", label: t("nav.categories") },
-    { href: "/more/settings", icon: "settings", color: "#64748B", label: t("nav.settings") },
+  const groups: { title: string; color: ColorValue; items: Item[] }[] = [
+    {
+      title: t("more.analyze"),
+      color: colors.primary,
+      items: [
+        { href: "/more/reports", icon: "insights", label: t("nav.reports") },
+        { href: "/more/budgets", icon: "pie_chart", label: t("nav.budgets") },
+        { href: "/more/networth", icon: "account_balance", label: t("nw.title") },
+        { href: "/more/deductibles", icon: "receipt_long", label: t("deduct.title") },
+      ],
+    },
+    {
+      title: t("more.payments"),
+      color: colors.transfer,
+      items: [
+        { href: "/more/calendar", icon: "calendar_month", label: t("cal.title") },
+        { href: "/more/recurring", icon: "event_repeat", label: t("nav.recurring") },
+        { href: "/more/subscriptions", icon: "subscriptions", label: t("subs.title") },
+        { href: "/more/installments", icon: "credit_score", label: t("msi.title") },
+        { href: "/more/debts", icon: "request_quote", label: t("debts.title") },
+      ],
+    },
+    {
+      title: t("more.together"),
+      color: colors.warning,
+      items: [
+        { href: "/more/owed", icon: "call_split", label: t("split.title") },
+        { href: "/more/trips", icon: "flight", label: t("trips.title") },
+      ],
+    },
+    {
+      title: t("more.organize"),
+      color: colors.muted,
+      items: [
+        { href: "/more/categories", icon: "category", label: t("nav.categories") },
+        { href: "/more/rules", icon: "rule", label: t("rules.title") },
+        { href: "/import", icon: "upload_file", label: t("import.title") },
+        { href: "/more/applepay", icon: "contactless", label: t("applepay.title") },
+      ],
+    },
   ];
+  const examples = [t("ask.ex1"), t("ask.ex3"), t("ask.ex2")];
+  const ask = (q?: string) => router.push({ pathname: "/more/ask", params: q ? { q } : {} });
+
   return (
     <>
       <Stack.Screen options={{ title: "Más" }} />
@@ -30,25 +61,93 @@ export default function More() {
         <ListCard>
           <Row
             last
+            onPress={() => router.push("/more/settings")}
             left={
               profile?.photoURL ? (
-                <Image source={{ uri: profile.photoURL }} style={{ width: 44, height: 44, borderRadius: 22 }} />
+                <Image source={{ uri: profile.photoURL }} accessibilityIgnoresInvertColors style={{ width: 52, height: 52, borderRadius: 26 }} />
               ) : (
-                <CatIcon icon="person" color={colors.primary} size={44} />
+                <CatIcon icon="person" color={colors.primary} size={52} />
               )
             }
-            title={<Text style={{ fontSize: 17, fontWeight: "600", color: colors.text }}>{me.name}</Text>}
-            subtitle={me.email}
+            title={
+              <Text style={{ fontSize: 19, fontWeight: "600", color: colors.text }} numberOfLines={1}>
+                {me.name}
+              </Text>
+            }
+            subtitle={
+              <Text style={{ fontSize: 14, color: colors.muted }} numberOfLines={1}>
+                {me.email}
+              </Text>
+            }
           />
         </ListCard>
+
+        {/* Preguntar va arriba: es la forma más rápida de encontrar algo sin saber en qué sección está. */}
+        <View style={{ gap: 10 }}>
+          <Pressable
+            accessibilityRole="search"
+            accessibilityLabel={t("ask.title")}
+            accessibilityHint={t("ask.placeholder")}
+            onPress={() => ask()}
+            style={({ pressed }) => ({
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              minHeight: 52,
+              paddingHorizontal: 16,
+              borderRadius: 16,
+              backgroundColor: colors.card,
+              borderWidth: 1,
+              borderColor: colors.border,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Icon name="auto-awesome" size={20} color={colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 16, fontWeight: "600", color: colors.text }}>{t("ask.title")}</Text>
+              <Text style={{ fontSize: 14, color: colors.faint }} numberOfLines={1}>
+                {t("ask.placeholder")}
+              </Text>
+            </View>
+          </Pressable>
+          {/* Llega al borde de la pantalla para que se note que se desliza. */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+            {examples.map((q) => (
+              <Pressable
+                key={q}
+                accessibilityRole="button"
+                onPress={() => ask(q)}
+                style={({ pressed }) => ({
+                  minHeight: 44,
+                  justifyContent: "center",
+                  paddingHorizontal: 14,
+                  borderRadius: 999,
+                  backgroundColor: colors.primarySoft,
+                  opacity: pressed ? 0.6 : 1,
+                })}
+              >
+                <Text style={{ color: colors.primary, fontSize: 14, fontWeight: "500" }}>{q}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+
+        {groups.map((g) => (
+          <View key={g.title} style={{ gap: 8 }}>
+            <SectionHeader title={g.title} />
+            <ListCard>
+              {g.items.map((it, i) => (
+                <Row key={it.href} last={i === g.items.length - 1} onPress={() => router.push(it.href as never)} left={<CatIcon icon={it.icon} color={g.color} size={34} />} title={it.label} />
+              ))}
+            </ListCard>
+          </View>
+        ))}
+
         <ListCard>
-          {items.map((it, i) => (
-            <Row key={it.href} last={i === items.length - 1} onPress={() => router.push(it.href as never)} left={<CatIcon icon={it.icon} color={it.color} size={34} />} title={it.label} />
-          ))}
-        </ListCard>
-        <ListCard>
+          <Row onPress={() => router.push("/more/settings")} left={<CatIcon icon="settings" color={colors.muted} size={34} />} title={t("nav.settings")} />
           <Row
             last
+            right={<View />}
             left={<CatIcon icon="logout" color={colors.expense} size={34} />}
             title={<Text style={{ color: colors.expense, fontSize: 16 }}>{t("auth.signOut")}</Text>}
             onPress={() =>
@@ -64,4 +163,3 @@ export default function More() {
     </>
   );
 }
-

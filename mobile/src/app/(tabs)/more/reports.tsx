@@ -1,12 +1,14 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
 import { addMonths, startOfMonth } from "@core/utils/dates";
+import { budgetRule, type BudgetRuleMonth } from "@core/utils/budgetRule";
 import { monthEndProjection, monthReport, netWorthSeries, tagSummaries } from "@core/utils/reports";
 import { HBars, LineChart, sliceColor } from "../../../charts";
 import { useFinance } from "../../../finance";
+import { shareReportPdf } from "../../../pdf";
 import { colors } from "../../../theme";
-import { cap, Big, Card, Icon, KV, ListCard, Muted, Row, Screen } from "../../../ui";
+import { cap, Big, Card, HeaderButton, Icon, KV, ListCard, Muted, Progress, Row, Screen } from "../../../ui";
 import { WidgetCard } from "../../../widgets";
 
 const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
@@ -26,9 +28,25 @@ export default function Reports() {
   const monthShort = (ms: number) => new Intl.DateTimeFormat(locale, { month: "short" }).format(ms).replace(".", "");
   const biggest = r.biggestExpense;
 
+  function exportPdf() {
+    const year = new Date(month).getFullYear();
+    const run = (period: Parameters<typeof shareReportPdf>[0]["period"]) =>
+      // expo-print es nativo: falla si la app instalada es anterior a esta versión.
+      shareReportPdf({ period, transactions, categoryById, money, t, locale }).catch((e) => {
+        console.warn("PDF", e);
+        Alert.alert(t("pdf.error"));
+      });
+    Alert.alert(t("pdf.export"), undefined, [
+      { text: cap(new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month)), onPress: () => void run({ kind: "month", month }) },
+      { text: t("pdf.wholeYear", { year }), onPress: () => void run({ kind: "year", year }) },
+      { text: t("common.cancel"), style: "cancel" },
+    ]);
+  }
+  const rule = useMemo(() => budgetRule(transactions, month, categoryById), [transactions, month, categoryById]);
+
   return (
     <>
-      <Stack.Screen options={{ title: t("nav.reports") }} />
+      <Stack.Screen options={{ title: t("nav.reports"), headerRight: () => <HeaderButton icon="picture-as-pdf" label={t("pdf.export")} onPress={exportPdf} /> }} />
       <Screen>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Pressable accessibilityLabel={t("common.previousMonth")} onPress={() => setMonth((m) => addMonths(m, -1))} hitSlop={10}>
@@ -64,6 +82,8 @@ export default function Reports() {
           <KV k={t("reports.savingsRate")} v={pct(r.savingsRate)} />
           <Muted style={{ fontSize: 12 }}>{t("reports.savingsRateHint", { prev: pct(r.previousSavingsRate) })}</Muted>
         </Card>
+
+        {rule.ratio && <RuleCard rule={rule} ratio={rule.ratio} />}
 
         <WidgetCard title={t("reports.whatChanged")}>
           <Muted style={{ fontSize: 13 }}>{t("reports.whatChangedDesc")}</Muted>
@@ -143,5 +163,39 @@ export default function Reports() {
         </WidgetCard>
       </Screen>
     </>
+  );
+}
+
+/** Regla 50/30/20: cuánto del ingreso fue a necesidades, a gustos y cuánto quedó, con una sugerencia. */
+function RuleCard({ rule, ratio }: { rule: BudgetRuleMonth; ratio: NonNullable<BudgetRuleMonth["ratio"]> }) {
+  const { money, t } = useFinance();
+  const rows = [
+    { key: "needs" as const, label: t("rule503020.needs"), value: rule.needs, r: ratio.needs, goal: 0.5, over: ratio.needs > 0.5, color: colors.transfer },
+    { key: "wants" as const, label: t("rule503020.wants"), value: rule.wants, r: ratio.wants, goal: 0.3, over: ratio.wants > 0.3, color: colors.warning },
+    { key: "saved" as const, label: t("rule503020.saved"), value: rule.saved, r: ratio.saved, goal: 0.2, over: ratio.saved < 0.2, color: colors.income },
+  ];
+  // Sugerencia: el desvío más grande, en dinero, contra su meta.
+  const gap = (x: (typeof rows)[number]) => Math.abs(x.r - x.goal) * rule.income;
+  const worst = rows.filter((x) => x.over).sort((a, b) => gap(b) - gap(a))[0];
+  return (
+    <WidgetCard title={t("rule503020.title")}>
+      <Muted style={{ fontSize: 13 }}>{t("rule503020.desc", { income: money(rule.income) })}</Muted>
+      {rows.map((x) => (
+        <View key={x.key} style={{ gap: 6 }} accessible accessibilityLabel={`${x.label}: ${Math.round(x.r * 100)}%, ${t("rule503020.goal", { pct: x.goal * 100 })}`}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+            <Text style={{ fontSize: 15, color: colors.text }}>
+              {x.label} <Text style={{ color: colors.muted }}>· {t("rule503020.goal", { pct: x.goal * 100 })}</Text>
+            </Text>
+            <Text style={{ fontSize: 15, fontWeight: "600", color: x.over ? colors.expense : colors.text, fontVariant: ["tabular-nums"] }}>
+              {Math.round(x.r * 100)}% · {money(x.value)}
+            </Text>
+          </View>
+          <Progress ratio={x.r} color={x.over ? colors.expense : x.color} />
+        </View>
+      ))}
+      <Muted style={{ fontSize: 13 }}>
+        {worst ? t(`rule503020.tip.${worst.key}`, { amount: money(Math.round(gap(worst))) }) : t("rule503020.tip.ok")}
+      </Muted>
+    </WidgetCard>
   );
 }

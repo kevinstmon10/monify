@@ -128,6 +128,7 @@ export function Row({
 }) {
   return (
     <Pressable
+      accessibilityRole={onPress ? "button" : undefined}
       onPress={onPress}
       onLongPress={onLongPress}
       disabled={!onPress && !onLongPress}
@@ -159,6 +160,33 @@ export function Row({
 }
 
 /** Tarjeta con filas dentro (las filas llevan su propio padding). */
+/** Cifra secundaria con icono y etiqueta (Ingresos/Gastos, Tienes/Debes): el icono evita depender solo del color. */
+export function Stat({ icon, label, value, color }: { icon: IconName; label: string; value: string; color: ColorValue }) {
+  return (
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flex: 1, backgroundColor: colors.soft, borderRadius: 12, padding: 12, gap: 2 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        <Icon name={icon} size={16} color={color} />
+        <Muted style={{ fontSize: 13 }}>{label}</Muted>
+      </View>
+      <Text style={{ fontSize: 17, fontWeight: "700", color, fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+/** Encabezado de grupo al estilo de iOS, con un dato o una acción opcional a la derecha. */
+export function SectionHeader({ title, right }: { title: string; right?: ReactNode }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4, marginHorizontal: 16, minHeight: 24 }}>
+      <Text accessibilityRole="header" style={{ fontSize: 13, fontWeight: "600", color: colors.muted, textTransform: "uppercase", letterSpacing: 0.5 }}>
+        {title}
+      </Text>
+      {right}
+    </View>
+  );
+}
+
 export function ListCard({ children }: { children: ReactNode }) {
   return <View style={[s.card, { padding: 0, overflow: "hidden" }]}>{children}</View>;
 }

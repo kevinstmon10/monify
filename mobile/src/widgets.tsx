@@ -16,7 +16,7 @@ import { useFinance } from "./finance";
 import { db } from "./lib/firebase";
 import { TxRow } from "./rows";
 import { colors, lines } from "./theme";
-import { actionSheet, Big, Button, Card, CatIcon, Empty, Icon, KV, ListCard, Muted, Progress, Row, showSaveError } from "./ui";
+import { actionSheet, Big, Button, Card, CatIcon, Empty, Icon, KV, ListCard, Muted, Progress, Row, showSaveError, Stat } from "./ui";
 
 export function WidgetCard({ title, action, children, padded = true }: { title: string; action?: { label: string; onPress: () => void }; children: ReactNode; padded?: boolean }) {
   return (
@@ -54,20 +54,6 @@ function Summary() {
         <Stat icon="north-east" label={t("dashboard.expenses")} value={money(s.expense)} color={colors.expense} />
       </View>
     </Card>
-  );
-}
-
-function Stat({ icon, label, value, color }: { icon: "south-west" | "north-east"; label: string; value: string; color: ColorValue }) {
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.soft, borderRadius: 12, padding: 12, gap: 2 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-        <Icon name={icon} size={16} color={color} />
-        <Muted style={{ fontSize: 13 }}>{label}</Muted>
-      </View>
-      <Text style={{ fontSize: 17, fontWeight: "700", color }} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </Text>
-    </View>
   );
 }
 
@@ -445,6 +431,11 @@ export function Notices() {
           body = t("notify.budgetBody", { spent: money(a.spent), limit: money(a.limit) });
           icon = "pie_chart";
           color = a.ratio > 1 ? colors.expense : colors.warning;
+        } else if (a.kind === "priceUp") {
+          title = t("notify.subUpTitle", { name: a.note });
+          body = t("notify.subUpBody", { amount: money(a.amount), prev: money(a.previous) });
+          icon = "trending_up";
+          color = colors.expense;
         } else if (a.kind === "cardDue") {
           title = t("notify.cardTitle", { name: a.account.name });
           body = t("notify.cardBody", { amount: money(a.owed), date: fmt.format(a.date) });

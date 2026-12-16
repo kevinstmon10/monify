@@ -103,9 +103,15 @@ export interface Category {
   color: string;
   /** Categoría principal si esta es una subcategoría (un solo nivel). */
   parentId?: string;
+  /** Regla 50/30/20: necesidad o gusto (solo gastos). Sin valor, se usa el de la categoría principal o el predeterminado. */
+  bucket?: "needs" | "wants";
   createdAt: Millis;
   updatedAt: Millis;
 }
+
+/** Deducciones personales de la declaración anual (art. 151 LISR y decreto de colegiaturas). */
+export const DEDUCTIBLE_KINDS = ["medical", "glasses", "insurance", "tuition", "schoolTransport", "mortgage", "donation", "funeral", "retirement"] as const;
+export type DeductibleKind = (typeof DEDUCTIBLE_KINDS)[number];
 
 export interface Transaction {
   id: string;
@@ -130,6 +136,8 @@ export interface Transaction {
   tags?: string[];
   /** Tiene una foto de ticket en `receipts/{id}`. */
   hasReceipt?: boolean;
+  /** Gasto deducible en la declaración anual (México), por tipo. */
+  deductible?: DeductibleKind;
   /** Pagado en otra moneda: `amount` ya está convertido a `currency` con `rate` (1 `currency` = rate `original.currency`). */
   original?: { amount: number; currency: CurrencyCode; rate: number };
   /** Gasto dividido con otras personas: cuánto le toca a cada una y, si ya pagó, el ingreso que lo registró. */

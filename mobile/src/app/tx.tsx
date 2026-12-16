@@ -4,7 +4,7 @@ import { Alert, KeyboardAvoidingView, View } from "react-native";
 import { DEFAULT_ACCOUNT_ID } from "@core/defaults";
 import { deleteReceipt, deleteTransaction, getReceipt, recurringRepo, saveReceipt, transactionsRepo } from "@core/services/finance";
 import { sharedTxRepo } from "@core/services/shared";
-import type { CurrencyCode, SplitShare, TransactionType, TxTemplate } from "@core/types/finance";
+import { DEDUCTIBLE_KINDS, type CurrencyCode, type DeductibleKind, type SplitShare, type TransactionType, type TxTemplate } from "@core/types/finance";
 import { addMonths } from "@core/utils/dates";
 import { installmentNote } from "@core/utils/recurrence";
 import { flattenTree } from "@core/utils/categories";
@@ -63,6 +63,7 @@ export default function TxForm() {
   const [tags, setTags] = useState((editing?.tags ?? dupOf?.tags ?? (trip ? [trip.tag] : [])).join(", "));
   // La categoría se sugiere al escribir la descripción mientras el usuario no elija otra.
   const [autoCat, setAutoCat] = useState(false);
+  const [deductible, setDeductible] = useState<DeductibleKind | "">(editing?.deductible ?? "");
   const model = useMemo(() => (draft.type === "transfer" ? null : trainCategoryModel(transactions, draft.type)), [transactions, draft.type]);
   const [errors, setErrors] = useState<MovementErrors>({});
   const [saving, setSaving] = useState(false);
@@ -185,6 +186,7 @@ export default function TxForm() {
       tags: cleanTags.length ? cleanTags : undefined,
       original: msi ? undefined : original,
       split: shares,
+      deductible: draft.type === "expense" && deductible ? deductible : undefined,
     };
     if (msi) data.note = installmentNote(data.note, 1, msi);
     const dst = data.toAccountId ? accountById.get(data.toAccountId) : undefined;
@@ -221,6 +223,7 @@ export default function TxForm() {
           tags: data.tags ?? null,
           original: data.original ?? null,
           split: data.split ?? null,
+          deductible: data.deductible ?? null,
         });
         txId = editing.id;
       } else {
@@ -357,6 +360,15 @@ export default function TxForm() {
           placeholder={t("common.optional")}
         />
         <Field label={t("tags.label")} value={tags} onChangeText={setTags} placeholder={t("tags.placeholder")} autoCapitalize="none" help="Separa varias con coma." />
+        {draft.type === "expense" && (
+          <SelectField
+            label={t("deduct.field")}
+            value={deductible}
+            onChange={(v) => setDeductible(v as DeductibleKind | "")}
+            noneLabel={t("deduct.none")}
+            options={DEDUCTIBLE_KINDS.map((k) => ({ value: k, label: t(`deduct.kind.${k}`) }))}
+          />
+        )}
         {canMsi && <InstallmentsRow t={t} months={months} onChange={setMonths} perMonth={perMonth} />}
         {canSplit && <SplitEditor t={t} value={split} onChange={setSplit} onEqual={equalSplit} error={splitError} />}
         {trip && <Muted style={{ fontSize: 13 }}>{t("trips.tagged", { name: trip.name })}</Muted>}

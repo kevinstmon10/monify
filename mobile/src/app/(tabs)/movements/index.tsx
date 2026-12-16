@@ -10,7 +10,7 @@ import { shareTransactionsCsv } from "../../../export";
 import { useFinance } from "../../../finance";
 import { TxRow } from "../../../rows";
 import { colors } from "../../../theme";
-import { cap, Chips, Empty, HeaderButton, Icon, SelectField } from "../../../ui";
+import { Big, Button, cap, Card, Chips, Empty, HeaderButton, Icon, Muted, SelectField, Stat } from "../../../ui";
 
 export default function Movements() {
   const { transactions, categories, categoryTree, categoryById, accounts, accountById, money, t, locale, loading } = useFinance();
@@ -55,41 +55,62 @@ export default function Movements() {
 
   const dayFmt = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" });
   const sections = useMemo(() => {
-    const out: { title: string; data: typeof items }[] = [];
+    const out: { title: string; net: number; data: typeof items }[] = [];
     let key = -1;
     for (const tx of items) {
       const d = startOfDay(tx.date);
       if (d !== key) {
         key = d;
-        out.push({ title: dayFmt.format(d), data: [] });
+        out.push({ title: dayFmt.format(d), net: 0, data: [] });
       }
-      out[out.length - 1].data.push(tx);
+      const sec = out[out.length - 1];
+      sec.data.push(tx);
+      if (tx.type !== "transfer") sec.net += tx.type === "income" ? tx.amount : -tx.amount;
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, locale]);
 
   const monthLabel = month === null ? t("filters.all") : new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month);
-  const activeFilters = [accountId, categoryId, tag].filter(Boolean).length;
+
+  // Filtros puestos, a la vista y con su "×": antes solo se veía "Más filtros (2)".
+  const chips = [
+    accountId && { key: "account", label: accountById.get(accountId)?.name ?? "—", clear: () => setAccountId("") },
+    categoryId && { key: "category", label: categoryId === "none" ? t("common.noCategory") : (categoryById.get(categoryId)?.name ?? "—"), clear: () => setCategoryId("") },
+    tag && { key: "tag", label: `#${tag}`, clear: () => setTag("") },
+  ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
+  const net = sum.income - sum.expense;
 
   const header = (
-    <View style={{ gap: 12, paddingBottom: 8 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("common.previousMonth")} hitSlop={10} onPress={() => setMonth((m) => addMonths(m ?? startOfMonth(Date.now()), -1))} style={{ padding: 6 }}>
-          <Icon name="chevron-left" size={28} color={colors.primary} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setMonth((m) => (m === null ? startOfMonth(Date.now()) : null))}
-          accessibilityHint={t("filters.all")}
-          style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingHorizontal: 8, opacity: pressed ? 0.6 : 1 })}
-        >
-          <Text style={{ fontSize: 17, fontWeight: "600", color: colors.text }}>{cap(monthLabel)}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("common.nextMonth")} hitSlop={10} onPress={() => setMonth((m) => addMonths(m ?? startOfMonth(Date.now()), 1))} style={{ padding: 6 }}>
-          <Icon name="chevron-right" size={28} color={colors.primary} />
-        </Pressable>
-      </View>
+    <View style={{ gap: 12, paddingBottom: 4 }}>
+      <Card>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginHorizontal: -6 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("common.previousMonth")} hitSlop={6} onPress={() => setMonth((m) => addMonths(m ?? startOfMonth(Date.now()), -1))} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+            <Icon name="chevron-left" size={28} color={colors.primary} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setMonth((m) => (m === null ? startOfMonth(Date.now()) : null))}
+            accessibilityHint={t(month === null ? "movements.thisMonthHint" : "movements.allHint")}
+            style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingHorizontal: 8, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Text style={{ fontSize: 17, fontWeight: "600", color: colors.text }}>{cap(monthLabel)}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("common.nextMonth")} hitSlop={6} onPress={() => setMonth((m) => addMonths(m ?? startOfMonth(Date.now()), 1))} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+            <Icon name="chevron-right" size={28} color={colors.primary} />
+          </Pressable>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
+          <Muted>{t("movements.balance")}</Muted>
+          <Muted style={{ fontSize: 13 }}>{t("filters.count", { n: items.length })}</Muted>
+        </View>
+        <Big color={net < 0 ? colors.expense : colors.text}>{money(net)}</Big>
+        <View style={{ flexDirection: "row", gap: 12, marginTop: 4 }}>
+          <Stat icon="south-west" label={t("dashboard.income")} value={money(sum.income)} color={colors.income} />
+          <Stat icon="north-east" label={t("dashboard.expenses")} value={money(sum.expense)} color={colors.expense} />
+        </View>
+      </Card>
+
       <Chips
         items={[
           { value: "", label: t("common.all") },
@@ -100,20 +121,41 @@ export default function Movements() {
         value={type}
         onChange={(v) => setType(v as TransactionType | "")}
       />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: more }}
-        onPress={() => setMore((x) => !x)}
-        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, alignSelf: "flex-start", opacity: pressed ? 0.6 : 1 })}
-      >
-        <Icon name="tune" size={18} color={colors.primary} />
-        <Text style={{ color: colors.primary, fontWeight: "600" }}>
-          {t("filters.more")}
-          {activeFilters ? ` (${activeFilters})` : ""}
-        </Text>
-      </Pressable>
+
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: more }}
+          onPress={() => setMore((x) => !x)}
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Icon name="tune" size={18} color={colors.primary} />
+          <Text style={{ color: colors.primary, fontWeight: "600" }}>{t("filters.title")}</Text>
+          {chips.length > 0 && (
+            <View style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary }}>
+              <Text style={{ color: colors.onPrimary, fontSize: 12, fontWeight: "700" }}>{chips.length}</Text>
+            </View>
+          )}
+          <Icon name={more ? "expand-less" : "expand-more"} size={18} color={colors.primary} />
+        </Pressable>
+        {chips.map((c) => (
+          <Pressable
+            key={c.key}
+            accessibilityRole="button"
+            accessibilityLabel={t("movements.removeFilter", { name: c.label })}
+            onPress={c.clear}
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingLeft: 14, paddingRight: 10, borderRadius: 999, backgroundColor: colors.primarySoft, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Text style={{ color: colors.primary, fontWeight: "500" }} numberOfLines={1}>
+              {c.label}
+            </Text>
+            <Icon name="close" size={16} color={colors.primary} />
+          </Pressable>
+        ))}
+      </View>
+
       {more && (
-        <View style={{ gap: 10 }}>
+        <Card>
           <SelectField label={t("tx.account")} value={accountId} onChange={setAccountId} noneLabel={t("common.allF")} options={accounts.map((a) => ({ value: a.id, label: a.name }))} />
           <SelectField
             label={t("tx.category")}
@@ -129,18 +171,9 @@ export default function Movements() {
           {tags.length > 0 && (
             <SelectField label={t("tags.label")} value={tag} onChange={setTag} noneLabel={t("common.allF")} options={tags.map((g) => ({ value: g, label: `#${g}` }))} />
           )}
-          {activeFilters > 0 && (
-            <Pressable onPress={() => (setAccountId(""), setCategoryId(""), setTag(""))}>
-              <Text style={{ color: colors.expense }}>{t("filters.clear")}</Text>
-            </Pressable>
-          )}
-        </View>
+          {chips.length > 0 && <Button small kind="secondary" icon="filter-alt-off" label={t("filters.clear")} onPress={() => (setAccountId(""), setCategoryId(""), setTag(""))} />}
+        </Card>
       )}
-      <View style={{ flexDirection: "row", justifyContent: "space-between", backgroundColor: colors.card, borderRadius: 14, padding: 12 }}>
-        <Text style={{ color: colors.muted }}>{t("filters.count", { n: items.length })}</Text>
-        <Text style={{ color: colors.income, fontWeight: "600" }}>+{money(sum.income)}</Text>
-        <Text style={{ color: colors.expense, fontWeight: "600" }}>-{money(sum.expense)}</Text>
-      </View>
     </View>
   );
 
@@ -171,7 +204,18 @@ export default function Movements() {
         contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
         ListHeaderComponent={header}
         renderSectionHeader={({ section }) => (
-          <Text style={{ color: colors.muted, fontWeight: "600", marginTop: 14, marginBottom: 6 }}>{cap(section.title)}</Text>
+          // Cada día con su total: se ve de un vistazo qué día se fue el dinero.
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 18, marginBottom: 8, marginHorizontal: 16 }}>
+            <Text accessibilityRole="header" style={{ color: colors.muted, fontWeight: "600", fontSize: 14 }}>
+              {cap(section.title)}
+            </Text>
+            {section.net !== 0 && (
+              <Text style={{ color: section.net < 0 ? colors.muted : colors.income, fontWeight: "600", fontSize: 14, fontVariant: ["tabular-nums"] }}>
+                {section.net > 0 ? "+" : "−"}
+                {money(Math.abs(section.net))}
+              </Text>
+            )}
+          </View>
         )}
         renderItem={({ item, index, section }) => (
           <View
