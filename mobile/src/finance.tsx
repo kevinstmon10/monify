@@ -33,7 +33,9 @@ import type {
 import { categoryTree, categoryWithChildren, localizeCategory, type CategoryNode } from "@core/utils/categories";
 import { formatMoney, numberLocale } from "@core/utils/money";
 import { planSavings } from "@core/utils/savings";
+import { clearShortcutSummary } from "../modules/app-shortcuts";
 import { auth, db, defaultCurrency } from "./lib/firebase";
+import { usePref } from "./prefs";
 
 export async function signInWithGoogle(): Promise<void> {
   // Aquí y no al cargar el módulo: sin client ID falla solo el botón, no el arranque de la app.
@@ -52,6 +54,7 @@ export async function logOut(): Promise<void> {
     const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(cachePrefix(uid)));
     await AsyncStorage.multiRemove(keys).catch(() => {});
   }
+  clearShortcutSummary();
   await GoogleSignin.signOut().catch(() => {});
   await signOut(auth);
 }
@@ -87,6 +90,8 @@ export interface FinanceData {
   me: { uid: string; name: string; email: string };
   /** Sin conexión: se ven los últimos datos guardados en el teléfono. */
   offline: boolean;
+  /** Modo discreto: `money` devuelve "•••••" en lugar del monto. */
+  hidden: boolean;
 }
 
 const Ctx = createContext<FinanceData | null>(null);
@@ -273,7 +278,8 @@ export function FinanceProvider({ user, children }: { user: User; children: Reac
       });
   }, [savingsTick, uid, savings.ready, savings.items, transactions.ready, transactions.items, categories.ready, categories.items, currency, t]);
 
-  const money = useCallback((minor: number) => formatMoney(minor, currency, locale), [currency, locale]);
+  const hidden = usePref("hidden") === true;
+  const money = useCallback((minor: number) => (hidden ? "•••••" : formatMoney(minor, currency, locale)), [currency, locale, hidden]);
 
   const value = useMemo<FinanceData>(() => {
     const cats = categories.items.map((c) => localizeCategory(c, locale)).sort((a, b) => a.name.localeCompare(b.name, locale));
@@ -306,8 +312,9 @@ export function FinanceProvider({ user, children }: { user: User; children: Reac
       invites: invites.items,
       me: { uid, name: user.displayName || email.split("@")[0] || "", email },
       offline: transactions.cached,
+      hidden,
     };
-  }, [uid, profile, locale, t, currency, accounts.items, categories.items, transactions, budgets.items, recurring.items, savings.items, money, shared.items, sharedTxs, invites.items, user, email]);
+  }, [uid, profile, locale, t, currency, accounts.items, categories.items, transactions, budgets.items, recurring.items, savings.items, money, shared.items, sharedTxs, invites.items, user, email, hidden]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

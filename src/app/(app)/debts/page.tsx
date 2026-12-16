@@ -25,6 +25,7 @@ import { useFinance } from "@/features/data/FinanceDataProvider";
 import { usePreferences } from "@/features/preferences/PreferencesProvider";
 import { useTransactionDialog } from "@/features/transactions/TransactionDialogProvider";
 import { capitalize } from "@/lib/text";
+import { AmountField } from "@/components/ui/AmountField";
 
 export default function DebtsPage() {
   const { t, locale } = usePreferences();
@@ -133,10 +134,10 @@ export default function DebtsPage() {
             </Typography>
 
             <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", alignItems: "flex-start", mb: 3 }}>
-              <TextField
+              <AmountField
                 label={t("debts.budget")}
                 value={budgetInput}
-                onChange={(e) => setBudgetText(e.target.value)}
+                onValueChange={(v) => setBudgetText(v)}
                 helperText={t("debts.budgetHelp", { amount: money(minimums) })}
                 sx={{ width: { xs: "100%", sm: 260 } }}
                 slotProps={{ htmlInput: { inputMode: "decimal" }, input: { startAdornment: <InputAdornment position="start">{currency}</InputAdornment> } }}

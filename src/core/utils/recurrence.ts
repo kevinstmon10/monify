@@ -28,3 +28,8 @@ export function anchorDay(rule: Pick<RecurringRule, "nextRun" | "anchorDay">): n
 export function occurrenceId(ruleId: string, date: Millis): string {
   return `rec_${ruleId}_${date}`;
 }
+
+/** "Laptop (3/12)": la mensualidad número `k` de `total` de una compra a meses. */
+export function installmentNote(note: string | undefined, k: number, total: number): string {
+  return `${note?.trim() || "MSI"} (${k}/${total})`;
+}

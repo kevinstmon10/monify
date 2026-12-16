@@ -6,7 +6,9 @@ import { useFinance } from "../../../finance";
 import { db } from "../../../lib/firebase";
 import { txColor, txSign } from "../../../rows";
 import { colors } from "../../../theme";
-import { Card, CatIcon, Empty, HeaderButton, ListCard, Row, Screen, showSaveError } from "../../../ui";
+import { findBrand, SUBSCRIPTIONS } from "@core/brands";
+import { formatMoney } from "@core/utils/money";
+import { BrandIcon, Card, CatIcon, Empty, HeaderButton, ListCard, Row, Screen, showSaveError } from "../../../ui";
 
 export default function Recurring() {
   const { uid, recurring, categoryById, accountById, money, t, locale } = useFinance();
@@ -31,7 +33,13 @@ export default function Recurring() {
                   last={i === recurring.length - 1}
                   dim={!r.active}
                   onPress={() => router.push({ pathname: "/recurring-form", params: { id: r.id } })}
-                  left={<CatIcon icon={r.type === "transfer" ? "swap_horiz" : cat?.icon} color={r.type === "transfer" ? colors.transfer : cat?.color} />}
+                  left={
+                    findBrand(SUBSCRIPTIONS, r.note) ? (
+                      <BrandIcon brand={findBrand(SUBSCRIPTIONS, r.note)!} />
+                    ) : (
+                      <CatIcon icon={r.type === "transfer" ? "swap_horiz" : cat?.icon} color={r.type === "transfer" ? colors.transfer : cat?.color} />
+                    )
+                  }
                   title={label(r)}
                   subtitle={`${t(`recurring.${r.frequency}`)} · ${r.active ? t("recurring.next", { date: fmt.format(r.nextRun) }) : t("recurring.paused")} · ${accountById.get(r.accountId)?.name ?? "—"}`}
                   right={
@@ -40,6 +48,7 @@ export default function Recurring() {
                         {txSign(r)}
                         {money(r.amount)}
                       </Text>
+                      {r.original && <Text style={{ color: colors.muted, fontSize: 12 }}>{formatMoney(r.original.amount, r.original.currency, locale)}</Text>}
                       <Switch
                         value={r.active}
                         onValueChange={(active) => recurringRepo.update(db, uid, r.id, { active }).catch((e) => showSaveError(e, t))}

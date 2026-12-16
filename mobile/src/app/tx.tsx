@@ -2,36 +2,98 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { Alert, KeyboardAvoidingView, View } from "react-native";
 import { DEFAULT_ACCOUNT_ID } from "@core/defaults";
-import { deleteReceipt, deleteTransaction, getReceipt, saveReceipt, transactionsRepo } from "@core/services/finance";
+import { deleteReceipt, deleteTransaction, getReceipt, recurringRepo, saveReceipt, transactionsRepo } from "@core/services/finance";
 import { sharedTxRepo } from "@core/services/shared";
-import type { TransactionType } from "@core/types/finance";
+import type { CurrencyCode, SplitShare, TransactionType, TxTemplate } from "@core/types/finance";
+import { addMonths } from "@core/utils/dates";
+import { installmentNote } from "@core/utils/recurrence";
 import { flattenTree } from "@core/utils/categories";
 import { normalizeTag } from "@core/utils/filters";
-import { predictCategory, trainCategoryModel } from "@core/utils/classify";
-import { amountInput, formatMoney } from "@core/utils/money";
+import { trainCategoryModel } from "@core/utils/classify";
+import { suggestCategory } from "@core/utils/rules";
+import { updateProfileList } from "@core/services/users";
+import { amountInput, formatMoney, toMinorUnits } from "@core/utils/money";
 import { readReceipt } from "@core/utils/receipt";
 import { draftFrom, draftToData, emptyDraft, validateDraft, type MovementErrors } from "@core/utils/movement";
 import { useFinance } from "../finance";
+import { colors } from "../theme";
 import { db } from "../lib/firebase";
+import { useRates } from "../fx";
 import { ReceiptField, type ReceiptChange } from "../receipt";
-import { Button, Chips, confirm, DateField, Field, Muted, Screen, SelectField, showSaveError } from "../ui";
+import { CurrencyRow, InstallmentsRow, parseRate, rateLabel, SplitEditor, type SplitDraft } from "../txExtras";
+import { AmountField, Button, Chips, confirm, DateField, Field, Muted, Screen, SelectField, showSaveError } from "../ui";
 
+/** "18.25" a partir de `rate` (1 principal = rate extranjera): cuántas unidades principales vale 1 extranjera. */
 /** Nuevo / editar movimiento (port de TransactionDialogProvider de la web). */
 export default function TxForm() {
-  const params = useLocalSearchParams<{ id?: string; type?: TransactionType; accountId?: string }>();
-  const { uid, currency, accounts, accountById, categoryById, categoryTree, transactions, numLocale, locale, me, t } = useFinance();
+  // amount/note/scan llegan desde los Atajos de iOS (monify://tx?type=expense&amount=12.5&note=Café&scan=1).
+  // dup: duplicar ese movimiento (con fecha de hoy). tpl: llenar con esa plantilla.
+  const params = useLocalSearchParams<{ id?: string; type?: TransactionType; accountId?: string; amount?: string; note?: string; scan?: string; dup?: string; tpl?: string }>();
+  const { uid, currency, accounts, accountById, categoryById, categoryTree, transactions, numLocale, locale, me, t, profile, money } = useFinance();
   const editing = params.id ? transactions.find((x) => x.id === params.id) : undefined;
   const usable = accounts.filter((a) => !a.archived || a.id === editing?.accountId || a.id === editing?.toAccountId);
   const defaultAcc = params.accountId ?? accounts.find((a) => a.id === DEFAULT_ACCOUNT_ID && !a.archived)?.id ?? usable[0]?.id ?? "";
 
-  const [draft, setDraft] = useState(() => (editing ? draftFrom(editing, numLocale) : emptyDraft(defaultAcc, params.type ?? "expense")));
+  // Viaje en curso: sus movimientos nuevos llevan su etiqueta y proponen su moneda.
+  const [trip] = useState(() => (editing ? undefined : (profile?.trips ?? []).find((tr) => tr.start <= Date.now() && Date.now() <= tr.end)));
+  const base: CurrencyCode = editing?.currency ?? currency;
+  const [cur, setCur] = useState<CurrencyCode>(() => editing?.original?.currency ?? (editing ? base : (trip?.currency ?? base)));
+  // null = usar el tipo del día; texto = el que escribió el usuario (o el guardado al editar).
+  const [rateEdit, setRateEdit] = useState<string | null>(() => (editing?.original ? rateLabel(editing.original.rate) : null));
+  const fx = useRates(base, cur !== base);
+  const [months, setMonths] = useState(0);
+  const [split, setSplit] = useState<SplitDraft[]>(() => (editing?.split ?? []).map((x) => ({ name: x.name, amount: amountInput(x.amount, numLocale), paidTxId: x.paidTxId })));
+  const [splitError, setSplitError] = useState("");
+  const [draft, setDraft] = useState(() => {
+    if (editing) return { ...draftFrom(editing, numLocale), ...(editing.original ? { amount: amountInput(editing.original.amount, numLocale) } : {}) };
+    const copy = (params.dup && transactions.find((x) => x.id === params.dup)) || (params.tpl && profile?.templates?.find((x) => x.id === params.tpl));
+    if (copy) return draftFrom(copy, numLocale);
+    const type = params.type ?? "expense";
+    const d = emptyDraft(defaultAcc, type);
+    const amount = Number(params.amount);
+    if (Number.isFinite(amount) && amount > 0) d.amount = amountInput(Math.round(amount * 100), numLocale);
+    if (params.note) {
+      d.note = params.note.slice(0, 140);
+      d.categoryId = suggestCategory(profile?.rules, type === "transfer" ? null : trainCategoryModel(transactions, type), type, d.note, categoryById) ?? "";
+    }
+    return d;
+  });
   const [date, setDate] = useState(() => editing?.date ?? new Date(new Date().setHours(12, 0, 0, 0)).getTime());
-  const [tags, setTags] = useState((editing?.tags ?? []).join(", "));
+  const dupOf = params.dup ? transactions.find((x) => x.id === params.dup) : undefined;
+  const [tags, setTags] = useState((editing?.tags ?? dupOf?.tags ?? (trip ? [trip.tag] : [])).join(", "));
+  // La categoría se sugiere al escribir la descripción mientras el usuario no elija otra.
+  const [autoCat, setAutoCat] = useState(false);
+  const model = useMemo(() => (draft.type === "transfer" ? null : trainCategoryModel(transactions, draft.type)), [transactions, draft.type]);
   const [errors, setErrors] = useState<MovementErrors>({});
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [receipt, setReceipt] = useState<ReceiptChange>({ kind: "keep" });
   const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
+
+  // Tipo del día (1 principal = X `cur`) mientras el usuario no escriba otro.
+  const fetched = cur !== base ? fx.rates?.rates[cur] : undefined;
+  const rateText = rateEdit ?? (fetched ? rateLabel(fetched) : "");
+  const parse = (v: string) => {
+    try {
+      return v.trim() ? toMinorUnits(v, numLocale) : 0;
+    } catch {
+      return 0;
+    }
+  };
+  /** Base por unidad extranjera, a partir del texto (p. ej. "18.25"). */
+  const perUnit = cur === base ? 1 : parseRate(rateText);
+  const baseAmount = Math.round(parse(draft.amount) * perUnit);
+  const src = accountById.get(draft.accountId);
+  const canMsi = !editing && draft.type === "expense" && !src?.sharedId;
+  const canSplit = draft.type === "expense" && !src?.sharedId && !editing?.sharedId;
+  const perMonth = months && baseAmount ? money(Math.floor(baseAmount / months)) : undefined;
+  function equalSplit() {
+    const open = split.filter((x) => !x.paidTxId);
+    const paid = split.filter((x) => x.paidTxId).reduce((sum, x) => sum + parse(x.amount), 0);
+    if (!open.length || !baseAmount) return;
+    const each = Math.floor((baseAmount - paid) / (open.length + 1));
+    setSplit(split.map((x) => (x.paidTxId ? x : { ...x, amount: amountInput(each, numLocale) })));
+  }
 
   const catOptions = useMemo(
     () =>
@@ -72,8 +134,8 @@ export default function TxForm() {
       filled.push(`${t("tx.description")}: ${merchant}`);
     }
     if (!draft.categoryId && draft.type !== "transfer") {
-      const guess = predictCategory(trainCategoryModel(transactions, draft.type), [merchant ?? "", ...lines].join(" "));
-      const cat = guess ? categoryById.get(guess.categoryId) : undefined;
+      const guess = suggestCategory(profile?.rules, model, draft.type, [merchant ?? "", ...lines].join(" "), categoryById);
+      const cat = guess ? categoryById.get(guess) : undefined;
       if (cat && cat.kind === draft.type) {
         patch.categoryId = cat.id;
         filled.push(`${t("tx.category")}: ${cat.name}`);
@@ -99,12 +161,32 @@ export default function TxForm() {
 
   async function save() {
     setFormError("");
-    const { errors: errs, minor } = validateDraft(draft, t, numLocale);
+    const { errors: errs, minor: entered } = validateDraft(draft, t, numLocale);
     setErrors(errs);
-    if (Object.keys(errs).length || minor === undefined) return;
+    if (Object.keys(errs).length || entered === undefined) return;
+    if (cur !== base && !(perUnit > 0)) return setFormError(t("fx.needRate", { cur }));
+    const minor = cur === base ? entered : Math.round(entered * perUnit);
+    const original = cur === base ? undefined : { amount: entered, currency: cur, rate: 1 / perUnit };
+    let shares: SplitShare[] | undefined;
+    setSplitError("");
+    if (canSplit && split.length) {
+      shares = split
+        .filter((x) => x.name.trim() && parse(x.amount) > 0)
+        .map((x) => ({ name: x.name.trim().slice(0, 40), amount: parse(x.amount), ...(x.paidTxId ? { paidTxId: x.paidTxId } : {}) }));
+      if (shares.reduce((sum, x) => sum + x.amount, 0) > minor) return setSplitError(t("split.tooMuch"));
+      if (!shares.length) shares = undefined;
+    }
+    const msi = canMsi && months > 1 ? months : 0;
+    const monthly = msi ? Math.floor(minor / msi) : 0;
     const cleanTags = [...new Set(tags.split(/[,\s]+/).map(normalizeTag).filter(Boolean))].slice(0, 10);
-    const data = { ...draftToData(draft, minor), date, tags: cleanTags.length ? cleanTags : undefined };
-    const src = accountById.get(data.accountId);
+    const data = {
+      ...draftToData(draft, msi ? minor - monthly * (msi - 1) : minor),
+      date,
+      tags: cleanTags.length ? cleanTags : undefined,
+      original: msi ? undefined : original,
+      split: shares,
+    };
+    if (msi) data.note = installmentNote(data.note, 1, msi);
     const dst = data.toAccountId ? accountById.get(data.toAccountId) : undefined;
     if (src?.sharedId && dst?.sharedId && src.sharedId !== dst.sharedId) {
       setFormError(t("shared.twoShared"));
@@ -137,11 +219,27 @@ export default function TxForm() {
           categoryId: data.categoryId ?? null,
           note: data.note ?? null,
           tags: data.tags ?? null,
+          original: data.original ?? null,
+          split: data.split ?? null,
         });
         txId = editing.id;
       } else {
         const { repo, owner } = repoFor(sharedId);
-        txId = await repo.create(db, owner, { ...data, ...sharedExtras, currency: editing?.currency ?? currency });
+        txId = await repo.create(db, owner, { ...data, ...sharedExtras, currency: base });
+        // Compra a meses: las mensualidades que faltan las registra una regla recurrente que se apaga sola.
+        if (msi)
+          await recurringRepo.create(db, uid, {
+            type: "expense",
+            amount: monthly,
+            accountId: data.accountId,
+            categoryId: data.categoryId,
+            note: draft.note.trim() || undefined,
+            frequency: "monthly",
+            nextRun: addMonths(date, 1),
+            anchorDay: new Date(date).getDate(),
+            installments: { total: msi, paid: 1 },
+            active: true,
+          });
         if (editing) {
           // Cambió de lugar (personal ↔ compartida): se mueve la foto y se borra el original.
           if (editing.hasReceipt && receipt.kind === "keep") {
@@ -159,6 +257,31 @@ export default function TxForm() {
     } finally {
       setSaving(false);
     }
+  }
+
+  function pickCategory(categoryId: string) {
+    setAutoCat(false);
+    set({ categoryId });
+  }
+
+  /** Guarda lo que hay en el formulario como plantilla (pide el nombre). */
+  function saveTemplate() {
+    const { errors: errs, minor } = validateDraft(draft, t, numLocale);
+    if (errs.amount || minor === undefined) return setErrors(errs);
+    const fallback = draft.note.trim() || categoryById.get(draft.categoryId)?.name || t(`type.${draft.type}`);
+    Alert.prompt(t("tpl.nameTitle"), t("tpl.nameHelp"), async (name) => {
+      const tpl: TxTemplate = {
+        id: `tpl_${Date.now().toString(36)}`,
+        name: (name?.trim() || fallback).slice(0, 30),
+        ...draftToData(draft, cur === base ? minor : Math.round(minor * perUnit)),
+      };
+      try {
+        await updateProfileList(db, uid, "templates", [...(profile?.templates ?? []), tpl].slice(-20));
+        Alert.alert(t("tpl.saved", { name: tpl.name }));
+      } catch (e) {
+        showSaveError(e, t);
+      }
+    }, "plain-text", fallback);
   }
 
   function remove() {
@@ -182,24 +305,61 @@ export default function TxForm() {
           value={draft.type}
           onChange={(type) => set({ type, categoryId: "" })}
         />
-        <Field label={t("tx.amount")} value={draft.amount} onChangeText={(amount) => set({ amount })} keyboardType="decimal-pad" placeholder="0.00" autoFocus={!editing} error={errors.amount} style={{ fontSize: 28, fontWeight: "600" }} />
+        {!editing && !!profile?.templates?.length && (
+          <Chips
+            items={profile.templates.map((x) => ({ value: x.id, label: x.name }))}
+            value=""
+            onChange={(id) => {
+              const tpl = profile.templates?.find((x) => x.id === id);
+              if (tpl) setDraft(draftFrom(tpl, numLocale));
+            }}
+          />
+        )}
+        <AmountField label={t("tx.amount")} value={draft.amount} onChangeText={(amount) => set({ amount })} keyboardType="decimal-pad" placeholder="0.00" autoFocus={!editing && params.scan !== "1"} error={errors.amount} style={{ fontSize: 28, fontWeight: "600" }} />
+        <CurrencyRow
+          t={t}
+          base={base}
+          value={cur}
+          onChange={(c) => {
+            setCur(c);
+            setRateEdit(editing?.original?.currency === c ? rateLabel(editing.original.rate) : null);
+          }}
+          rateText={rateText}
+          onRateText={setRateEdit}
+          converted={cur !== base && baseAmount ? formatMoney(baseAmount, base, locale) : undefined}
+          loading={fx.loading}
+          missing={cur !== base && !fx.loading && !fetched && rateEdit === null}
+        />
         <SelectField label={draft.type === "transfer" ? t("tx.fromAccount") : t("tx.account")} value={draft.accountId} onChange={(accountId) => set({ accountId })} options={accOptions} error={errors.accountId} />
         {draft.type === "transfer" ? (
           <SelectField label={t("tx.toAccount")} value={draft.toAccountId} onChange={(toAccountId) => set({ toAccountId })} options={accOptions.filter((a) => a.value !== draft.accountId)} error={errors.toAccountId} />
         ) : (
           <>
-            <SelectField label={t("tx.category")} value={draft.categoryId} onChange={(categoryId) => set({ categoryId })} options={catOptions} noneLabel={t("common.noCategory")} searchable />
+            <SelectField label={t("tx.category")} value={draft.categoryId} onChange={pickCategory} options={catOptions} noneLabel={t("common.noCategory")} searchable />
             {frequent.length > 0 && !draft.categoryId && (
               <View style={{ gap: 6 }}>
                 <Muted style={{ fontSize: 13 }}>{t("tx.frequent")}</Muted>
-                <Chips items={frequent.map((c) => ({ value: c.id, label: c.name }))} value={draft.categoryId} onChange={(categoryId) => set({ categoryId })} />
+                <Chips items={frequent.map((c) => ({ value: c.id, label: c.name }))} value={draft.categoryId} onChange={pickCategory} />
               </View>
             )}
           </>
         )}
         <DateField label={t("tx.date")} value={date} onChange={setDate} />
-        <Field label={t("tx.description")} value={draft.note} onChangeText={(note) => set({ note })} placeholder={t("common.optional")} />
+        <Field
+          label={t("tx.description")}
+          value={draft.note}
+          onChangeText={(note) => {
+            if (draft.categoryId && !autoCat) return set({ note });
+            const guess = suggestCategory(profile?.rules, model, draft.type, note, categoryById);
+            set({ note, categoryId: guess ?? "" });
+            setAutoCat(!!guess);
+          }}
+          placeholder={t("common.optional")}
+        />
         <Field label={t("tags.label")} value={tags} onChangeText={setTags} placeholder={t("tags.placeholder")} autoCapitalize="none" help="Separa varias con coma." />
+        {canMsi && <InstallmentsRow t={t} months={months} onChange={setMonths} perMonth={perMonth} />}
+        {canSplit && <SplitEditor t={t} value={split} onChange={setSplit} onEqual={equalSplit} error={splitError} />}
+        {trip && <Muted style={{ fontSize: 13 }}>{t("trips.tagged", { name: trip.name })}</Muted>}
         <ReceiptField
             txId={editing?.id}
             sharedId={editing?.sharedId}
@@ -207,9 +367,20 @@ export default function TxForm() {
             value={receipt}
             onChange={setReceipt}
             onRead={fillFromReceipt}
+            autoOpen={params.scan === "1" && !editing ? "camera" : undefined}
           />
-        {formError ? <Muted style={{ color: "#B91C1C" }}>{formError}</Muted> : null}
+        {formError ? <Muted style={{ color: colors.expense }}>{formError}</Muted> : null}
         <Button label={saving ? t("common.saving") : t("common.save")} onPress={save} disabled={saving} />
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Button small kind="secondary" icon="bookmark-add" label={t("tpl.save")} onPress={saveTemplate} />
+          </View>
+          {editing && !editing.sharedId && (
+            <View style={{ flex: 1 }}>
+              <Button small kind="secondary" icon="content-copy" label={t("tx.duplicate")} onPress={() => router.replace({ pathname: "/tx", params: { dup: editing.id } })} />
+            </View>
+          )}
+        </View>
         {editing && <Button kind="danger" icon="delete-outline" label={t("common.delete")} onPress={remove} />}
       </Screen>
     </KeyboardAvoidingView>

@@ -5,7 +5,7 @@ import { budgetsRepo } from "@core/services/finance";
 import { amountInput, toMinorUnits } from "@core/utils/money";
 import { useFinance } from "../finance";
 import { db } from "../lib/firebase";
-import { Button, confirm, Field, Screen, SelectField, showSaveError } from "../ui";
+import { AmountField, Button, confirm, Screen, SelectField, showSaveError, SwitchRow } from "../ui";
 
 /** Nuevo / editar presupuesto mensual por categoría principal de gasto. */
 export default function BudgetForm() {
@@ -20,6 +20,7 @@ export default function BudgetForm() {
   const [amount, setAmount] = useState(editing ? amountInput(editing.amount, numLocale) : "");
   const [err, setErr] = useState<{ cat?: string; amount?: string }>({});
   const [saving, setSaving] = useState(false);
+  const [rollover, setRollover] = useState(editing?.rollover ?? false);
 
   async function save() {
     let minor: number | undefined;
@@ -35,8 +36,8 @@ export default function BudgetForm() {
     if (errs.cat || errs.amount || minor === undefined) return;
     setSaving(true);
     try {
-      if (editing) await budgetsRepo.update(db, uid, editing.id, { categoryId, amount: minor });
-      else await budgetsRepo.create(db, uid, { categoryId, amount: minor });
+      if (editing) await budgetsRepo.update(db, uid, editing.id, { categoryId, amount: minor, rollover });
+      else await budgetsRepo.create(db, uid, { categoryId, amount: minor, rollover });
       router.back();
     } catch (e) {
       showSaveError(e, t);
@@ -50,7 +51,8 @@ export default function BudgetForm() {
       <Stack.Screen options={{ title: editing ? t("budgets.edit") : t("budgets.new") }} />
       <Screen>
         <SelectField label={t("tx.category")} value={categoryId} onChange={setCategoryId} options={options} error={err.cat} searchable />
-        <Field label={t("budgets.limit")} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" autoFocus={!editing} error={err.amount} />
+        <AmountField label={t("budgets.limit")} value={amount} onChangeText={setAmount} autoFocus={!editing} error={err.amount} />
+        <SwitchRow label={t("budgets.rollover")} help={t("budgets.rolloverHelp")} value={rollover} onChange={setRollover} />
         <Button label={saving ? t("common.saving") : t("common.save")} onPress={save} disabled={saving} />
         {editing && (
           <Button

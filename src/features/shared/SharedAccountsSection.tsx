@@ -1,5 +1,6 @@
 "use client";
 
+import { AmountField } from "@/components/ui/AmountField";
 import AddRounded from "@mui/icons-material/AddRounded";
 import CloseRounded from "@mui/icons-material/CloseRounded";
 import GroupRounded from "@mui/icons-material/GroupRounded";
@@ -213,10 +214,10 @@ function CreateSharedDialog({ open, onClose, currency, numLocale }: { open: bool
             </MenuItem>
           ))}
         </TextField>
-        <TextField
+        <AmountField
           label={t("accounts.initialBalance")}
           value={initial}
-          onChange={(e) => setInitial(e.target.value)}
+          onValueChange={(v) => setInitial(v)}
           error={!!fieldErr.initial}
           helperText={fieldErr.initial ? t("tx.invalidAmount") : t("accounts.initialBalanceHelp")}
           slotProps={{ htmlInput: { inputMode: "decimal" } }}
@@ -318,7 +319,7 @@ function ManageSharedDialog({ shared, onClose, numLocale }: { shared: SharedAcco
         {shared && (
           <Stack spacing={2.5}>
             <TextField label={t("accounts.name")} value={name} onChange={(e) => setName(e.target.value)} fullWidth />
-            <TextField label={t("accounts.initialBalance")} value={initial} onChange={(e) => setInitial(e.target.value)} slotProps={{ htmlInput: { inputMode: "decimal" } }} fullWidth />
+            <AmountField label={t("accounts.initialBalance")} value={initial} onValueChange={(v) => setInitial(v)} slotProps={{ htmlInput: { inputMode: "decimal" } }} fullWidth />
             <Divider />
             <Box>
               <Typography variant="subtitle2" sx={{ mb: 1 }}>

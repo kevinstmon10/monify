@@ -1,3 +1,4 @@
+import { findDuplicates } from "./duplicates";
 import type { Account, Category, Millis, Transaction, TransactionType } from "../types/finance";
 import { categoryPath } from "./categories";
 
@@ -155,7 +156,7 @@ export interface ImportRow {
 /**
  * Convierte filas del CSV en movimientos. La categoría sale de la columna (por nombre) o,
  * si no hay, de la última vez que se usó la misma descripción. Marca como duplicado lo que
- * ya existe en la cuenta con misma fecha y monto.
+ * ya existe en la cuenta con el mismo monto y a un día o menos (ver `findDuplicates`).
  */
 export function buildImport(
   rows: string[][],
@@ -167,7 +168,6 @@ export function buildImport(
   for (const tx of [...ctx.existing].sort((a, b) => a.date - b.date)) {
     if (tx.note && tx.categoryId) byNote.set(tx.note.toLowerCase(), tx.categoryId);
   }
-  const seen = new Set(ctx.existing.filter((t) => t.accountId === ctx.accountId).map((t) => `${new Date(t.date).toDateString()}|${t.amount}|${t.type}`));
   const items: ImportRow[] = [];
   const errors: number[] = [];
   rows.forEach((r, i) => {
@@ -193,11 +193,9 @@ export function buildImport(
     let categoryId = catName ? byName.get(catName)?.id : undefined;
     if (!categoryId && note) categoryId = byNote.get(note.toLowerCase());
     if (categoryId && ctx.categories.find((c) => c.id === categoryId)?.kind !== type) categoryId = undefined;
-    const key = `${new Date(date).toDateString()}|${amount}|${type}`;
-    const duplicate = seen.has(key);
-    seen.add(key);
-    items.push({ line: i + 1, date, type, amount, note, categoryId, duplicate });
+    items.push({ line: i + 1, date, type, amount, note, categoryId, duplicate: false });
   });
+  for (const k of findDuplicates(items, ctx.existing.filter((t) => t.accountId === ctx.accountId))) items[k].duplicate = true;
   return { items, errors };
 }
 

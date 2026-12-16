@@ -34,6 +34,29 @@ export interface UserProfile extends UserSettings {
   seedVersion?: number;
   /** Panel personalizado (orden, tamaño y gráficas). Sin valor = panel por defecto. */
   dashboard?: DashboardWidget[];
+  trips?: Trip[];
+  /** Reglas de categoría por texto ("oxxo" → Tienda). */
+  rules?: CategoryRule[];
+  /** Movimientos frecuentes para anotar con un toque. */
+  templates?: TxTemplate[];
+}
+
+/** Si la descripción contiene `match` (sin acentos ni mayúsculas), usa `categoryId`. */
+export interface CategoryRule {
+  id: string;
+  match: string;
+  categoryId: string;
+}
+
+export interface TxTemplate {
+  id: string;
+  name: string;
+  type: TransactionType;
+  amount: number;
+  accountId: string;
+  toAccountId?: string;
+  categoryId?: string;
+  note?: string;
 }
 
 export interface Account {
@@ -54,6 +77,8 @@ export interface Account {
   interestRate?: number;
   /** Pago mínimo mensual en centavos. */
   minPayment?: number;
+  /** Banco o emisor (id de `BANKS` en core/brands), para su icono. */
+  bank?: string;
   /** Solo en cuentas compartidas (no se guarda: viene de `shared/{id}`). */
   sharedId?: string;
   sharedOwnerName?: string;
@@ -105,6 +130,10 @@ export interface Transaction {
   tags?: string[];
   /** Tiene una foto de ticket en `receipts/{id}`. */
   hasReceipt?: boolean;
+  /** Pagado en otra moneda: `amount` ya está convertido a `currency` con `rate` (1 `currency` = rate `original.currency`). */
+  original?: { amount: number; currency: CurrencyCode; rate: number };
+  /** Gasto dividido con otras personas: cuánto le toca a cada una y, si ya pagó, el ingreso que lo registró. */
+  split?: SplitShare[];
   /** Cuenta compartida donde vive el movimiento (no se guarda: se añade al leerlo). */
   sharedId?: string;
   /** En cuentas compartidas: quién lo registró y copia de los nombres, para que la otra persona los vea. */
@@ -127,8 +156,31 @@ export interface Budget {
   categoryId: string;
   /** Límite mensual en centavos. */
   amount: number;
+  /** Lo que sobra (o falta) de cada mes pasa al siguiente. */
+  rollover?: boolean;
   createdAt: Millis;
   updatedAt: Millis;
+}
+
+export interface SplitShare {
+  name: string;
+  /** Centavos que le tocan a esa persona. */
+  amount: number;
+  /** Ingreso creado al cobrarle. */
+  paidTxId?: string;
+}
+
+/** Viaje: lo que se anota entre `start` y `end` lleva la etiqueta `tag`. */
+export interface Trip {
+  id: string;
+  name: string;
+  tag: string;
+  start: Millis;
+  end: Millis;
+  /** Presupuesto en la moneda principal (centavos). */
+  budget?: number;
+  /** Moneda que se propone al anotar durante el viaje. */
+  currency?: CurrencyCode;
 }
 
 export type Frequency = "weekly" | "monthly" | "yearly";
@@ -147,14 +199,21 @@ export interface RecurringRule {
   nextRun: Millis;
   /** Día del mes elegido (1-31). Sin él, un cargo del 31 se queda en 28 tras febrero. */
   anchorDay?: number;
+  /** Compra a meses: cuántas mensualidades hay y cuántas ya se registraron. Al completarse, la regla se apaga. */
+  installments?: { total: number; paid: number };
+  /** Cobro en otra moneda: monto original y tipo fijado por el usuario (`amount` ya va en la principal). */
+  original?: { amount: number; currency: CurrencyCode; rate: number };
   active: boolean;
   createdAt: Millis;
   updatedAt: Millis;
 }
 
 export type SavingsMode = "fixed" | "incremental";
-/** deposit: con cada ingreso de una categoría. schedule: por calendario. */
-export type SavingsTrigger = "deposit" | "schedule";
+/**
+ * deposit: con cada ingreso de una categoría. schedule: por calendario.
+ * roundup: cada gasto de `fromAccountId` se redondea al múltiplo de `amount` y se aparta la diferencia.
+ */
+export type SavingsTrigger = "deposit" | "schedule" | "roundup";
 /** Quincenal = días 15 y último de cada mes. */
 export type SavingsFrequency = "weekly" | "semimonthly" | "monthly";
 

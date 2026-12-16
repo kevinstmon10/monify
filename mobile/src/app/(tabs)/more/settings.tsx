@@ -8,14 +8,17 @@ import { useFinance } from "../../../finance";
 import { db } from "../../../lib/firebase";
 import { authenticate, canLock } from "../../../lock";
 import { requestNotifyPermission } from "../../../notify";
-import { setPref, usePref } from "../../../prefs";
-import { Card, Chips, Help, Label, Screen, SelectField, showSaveError, SwitchRow } from "../../../ui";
+import { setPref, usePref, useReminderHour } from "../../../prefs";
+import { Button, Card, Chips, Help, Label, Screen, SelectField, showSaveError, SwitchRow } from "../../../ui";
 
 /** Ajustes sincronizados con la web (perfil de Firestore) + los de este iPhone. shortcut: sin modo oscuro en la app. */
 export default function Settings() {
-  const { uid, currency, locale, t } = useFinance();
+  const { uid, currency, locale, t, profile } = useFinance();
   const lock = usePref("lock");
   const notify = usePref("notify");
+  const hidden = usePref("hidden");
+  const reminder = useReminderHour();
+  const hourLabel = (h: number) => new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(2026, 0, 1, h));
   const save = (patch: Parameters<typeof updateSettings>[2]) =>
     updateSettings(db, uid, patch)
       .then(() => Alert.alert(t("settings.saved")))
@@ -50,6 +53,14 @@ export default function Settings() {
           <Help>{t("settings.currencyHelp")}</Help>
         </Card>
         <Card>
+          <Label>{t("settings.theme")}</Label>
+          <Chips
+            items={(["system", "light", "dark"] as const).map((v) => ({ value: v, label: t(`settings.theme.${v}`) }))}
+            value={profile?.themeMode ?? "system"}
+            onChange={(v) => void save({ themeMode: v })}
+          />
+        </Card>
+        <Card>
           <Label>{t("settings.language")}</Label>
           <Chips items={LOCALES.map((l) => ({ value: l.value, label: l.label }))} value={locale} onChange={(v) => void save({ locale: v as Locale })} />
         </Card>
@@ -59,6 +70,27 @@ export default function Settings() {
         </Card>
         <Card>
           <SwitchRow label={t("device.notify")} help={t("device.notifyHelp")} value={!!notify} onChange={(v) => void toggleNotify(v)} />
+          {notify ? (
+            <>
+              <SwitchRow label={t("device.reminder")} help={t("device.reminderHelp")} value={reminder != null} onChange={(v) => void setPref("reminder", v ? 21 : null)} />
+              {reminder != null && (
+                <SelectField
+                  label={t("device.reminderHour")}
+                  value={String(reminder)}
+                  onChange={(v) => void setPref("reminder", Number(v))}
+                  options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourLabel(h) }))}
+                />
+              )}
+            </>
+          ) : null}
+        </Card>
+        <Card>
+          <SwitchRow label={t("device.hidden")} help={t("device.hiddenHelp")} value={!!hidden} onChange={(v) => void setPref("hidden", v)} />
+        </Card>
+        <Label>{t("device.applePay")}</Label>
+        <Card>
+          <Help>{t("device.applePayHelp")}</Help>
+          <Button kind="secondary" small icon="open-in-new" label={t("device.openShortcuts")} onPress={() => void Linking.openURL("shortcuts://")} />
         </Card>
       </Screen>
     </>

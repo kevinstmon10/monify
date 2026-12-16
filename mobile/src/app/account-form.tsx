@@ -1,13 +1,14 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView } from "react-native";
+import { BANKS, findBrand } from "@core/brands";
 import { accountsRepo } from "@core/services/finance";
 import type { AccountType } from "@core/types/finance";
 import { isDebtAccount } from "@core/utils/debts";
 import { amountInput, toMinorUnits } from "@core/utils/money";
 import { useFinance } from "../finance";
 import { db } from "../lib/firebase";
-import { Button, Field, Screen, SelectField, showSaveError } from "../ui";
+import { AmountField, Button, Field, Screen, SelectField, showSaveError } from "../ui";
 import { ACCOUNT_ICON } from "../rows";
 
 const TYPES: AccountType[] = ["cash", "bank", "credit_card", "loan", "savings", "investment", "other"];
@@ -19,6 +20,8 @@ export default function AccountForm() {
   const editing = id ? accounts.find((a) => a.id === id) : undefined;
   const [name, setName] = useState(editing?.name ?? "");
   const [type, setType] = useState<AccountType>(editing?.type ?? "bank");
+  // Sin banco guardado, se propone el que se lee en el nombre ("Débito BBVA").
+  const [bank, setBank] = useState(editing?.bank ?? (editing ? (findBrand(BANKS, editing.name)?.id ?? "") : ""));
   const [initial, setInitial] = useState(editing ? amountInput(editing.initialBalance, numLocale) : "0");
   const [limit, setLimit] = useState(editing?.creditLimit !== undefined ? amountInput(editing.creditLimit, numLocale) : "");
   const [statementDay, setStatementDay] = useState(editing?.statementDay ? String(editing.statementDay) : "");
@@ -70,13 +73,15 @@ export default function AccountForm() {
     setSaving(true);
     try {
       const extra = { creditLimit: lim, statementDay: sDay, dueDay: dDay, interestRate: r, minPayment: mp } as Record<string, number | null>;
+      const bankId = type === "cash" ? "" : bank;
       const data = {
         name: name.trim(),
         type,
+        ...(bankId ? { bank: bankId } : {}),
         initialBalance: minor!,
         ...(editing ? extra : Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== null))),
       };
-      if (editing) await accountsRepo.update(db, uid, editing.id, data);
+      if (editing) await accountsRepo.update(db, uid, editing.id, { ...data, ...(!bankId && editing.bank ? { bank: null } : {}) });
       else await accountsRepo.create(db, uid, { ...data, currency, archived: false });
       router.back();
     } catch (e) {
@@ -92,8 +97,22 @@ export default function AccountForm() {
       <Stack.Screen options={{ title: editing ? t("accounts.edit") : t("accounts.new") }} />
       <Screen>
         <Field label={t("accounts.name")} value={name} onChangeText={setName} autoFocus={!editing} error={err.name ? t("common.required") : undefined} />
+        {type !== "cash" && (
+          <SelectField
+            label={t("accounts.bank")}
+            value={bank}
+            onChange={(id) => {
+              setBank(id);
+              const b = BANKS.find((x) => x.id === id);
+              if (b && !name.trim()) setName(b.name);
+            }}
+            noneLabel={t("accounts.bankNone")}
+            searchable
+            options={BANKS.map((b) => ({ value: b.id, label: b.name, brand: b }))}
+          />
+        )}
         <SelectField label={t("accounts.type")} value={type} onChange={(v) => setType(v as AccountType)} options={TYPES.map((v) => ({ value: v, label: t(`accounts.type.${v}`), icon: ACCOUNT_ICON[v] }))} />
-        <Field
+        <AmountField
           label={t("accounts.initialBalance")}
           value={initial}
           onChangeText={setInitial}
@@ -103,7 +122,7 @@ export default function AccountForm() {
         />
         {card && (
           <>
-            <Field label={t("debts.limit")} value={limit} onChangeText={setLimit} keyboardType="decimal-pad" placeholder={t("common.optional")} error={err.limit ? t("tx.invalidAmount") : undefined} />
+            <AmountField label={t("debts.limit")} value={limit} onChangeText={setLimit} placeholder={t("common.optional")} error={err.limit ? t("tx.invalidAmount") : undefined} />
             <Field label={t("debts.statementDay")} value={statementDay} onChangeText={setStatementDay} keyboardType="number-pad" help={t("debts.dayHelp")} error={err.statementDay ? dayErr : undefined} />
           </>
         )}
@@ -111,7 +130,7 @@ export default function AccountForm() {
           <>
             <Field label={t("debts.dueDay")} value={dueDay} onChangeText={setDueDay} keyboardType="number-pad" help={t("debts.dayHelp")} error={err.dueDay ? dayErr : undefined} />
             <Field label={`${t("debts.rate")} (%)`} value={rate} onChangeText={setRate} keyboardType="decimal-pad" help={t("debts.rateHelp")} error={err.rate ? t("tx.invalidAmount") : undefined} />
-            <Field label={t("debts.minPayment")} value={minPay} onChangeText={setMinPay} keyboardType="decimal-pad" placeholder={t("common.optional")} error={err.minPay ? t("tx.invalidAmount") : undefined} />
+            <AmountField label={t("debts.minPayment")} value={minPay} onChangeText={setMinPay} placeholder={t("common.optional")} error={err.minPay ? t("tx.invalidAmount") : undefined} />
           </>
         )}
         <Button label={saving ? t("common.saving") : t("common.save")} onPress={save} disabled={saving} />

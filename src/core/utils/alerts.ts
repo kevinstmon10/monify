@@ -10,7 +10,7 @@ const DAY = 24 * 3600 * 1000;
 export type AppAlert =
   | { id: string; kind: "savingsPending"; count: number; amount: number }
   | { id: string; kind: "recurringSoon"; rule: RecurringRule; date: Millis }
-  | { id: string; kind: "budget"; budget: Budget; ratio: number; spent: number }
+  | { id: string; kind: "budget"; budget: Budget; ratio: number; spent: number; limit: number }
   | { id: string; kind: "cardDue"; account: Account; date: Millis; owed: number }
   | { id: string; kind: "invite"; sharedId: string; name: string; ownerName: string };
 
@@ -50,7 +50,7 @@ export function computeAlerts(input: {
   const month = startOfMonth(now);
   for (const b of input.budgets) {
     const p = budgetProgress(b, input.transactions, month, categoryWithChildren(b.categoryId, input.categories));
-    if (p.ratio >= 0.9) out.push({ id: `bud_${b.id}_${month}_${p.ratio > 1 ? "over" : "90"}`, kind: "budget", budget: b, ratio: p.ratio, spent: p.spent });
+    if (p.ratio >= 0.9) out.push({ id: `bud_${b.id}_${month}_${p.ratio > 1 ? "over" : "90"}`, kind: "budget", budget: b, ratio: p.ratio, spent: p.spent, limit: p.limit });
   }
 
   for (const a of input.accounts) {

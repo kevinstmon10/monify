@@ -6,11 +6,11 @@ import type { SavingsFrequency, SavingsMode, SavingsRule, SavingsTrigger } from 
 import { categoryWithChildren, flattenTree } from "@core/utils/categories";
 import { startOfDay } from "@core/utils/dates";
 import { amountInput, toMinorUnits } from "@core/utils/money";
-import { isScheduled, projectSavings, SAVINGS_FREQUENCIES, savingsAmountAt, savingsSeq } from "@core/utils/savings";
+import { isScheduled, projectSavings, roundupAmount, SAVINGS_FREQUENCIES, savingsAmountAt, savingsSeq } from "@core/utils/savings";
 import { useFinance } from "../finance";
 import { db } from "../lib/firebase";
 import { colors } from "../theme";
-import { Button, Card, Chips, confirm, DateField, Field, Help, Label, Screen, SelectField, showSaveError, SwitchRow } from "../ui";
+import { AmountField, Button, Card, Chips, confirm, DateField, Field, Help, Label, Screen, SelectField, showSaveError, SwitchRow } from "../ui";
 
 const PREVIEW_COUNT = 4;
 const noon = (ms: number) => startOfDay(ms) + 12 * 3600_000;
@@ -76,6 +76,25 @@ export default function SavingsForm() {
   }
 
   const scheduled = d.trigger === "schedule";
+  const roundup = d.trigger === "roundup";
+  // Retos: llenan el formulario con una idea lista (se puede ajustar antes de guardar).
+  function challenge(kind: "52weeks" | "roundup") {
+    const unit = 1000;
+    if (kind === "roundup") return setD((x) => ({ ...x, name: t("challenge.roundupName"), trigger: "roundup", mode: "fixed", amount: amountInput(unit, numLocale), step: "", endDate: undefined, goal: "" }));
+    const start = noon(Date.now());
+    setD((x) => ({
+      ...x,
+      name: t("challenge.weeksName"),
+      trigger: "schedule",
+      frequency: "weekly",
+      startDate: start,
+      mode: "incremental",
+      amount: amountInput(unit, numLocale),
+      step: amountInput(unit, numLocale),
+      endDate: start + 51 * 7 * 86_400_000,
+      goal: amountInput((unit * 52 * 53) / 2, numLocale),
+    }));
+  }
   const amountParsed = d.amount ? parse(d.amount) : {};
   const stepParsed = d.mode === "incremental" && d.step ? parse(d.step, true) : {};
   const previewCount = editing && !d.reset ? savingsSeq(editing) : 0;
@@ -131,8 +150,8 @@ export default function SavingsForm() {
     const today = noon(Date.now());
     const errs = {
       name: d.name.trim() ? undefined : t("common.required"),
-      categoryId: scheduled || d.categoryId ? undefined : t("common.required"),
-      fromAccountId: !scheduled ? undefined : !d.fromAccountId ? t("common.required") : d.fromAccountId === d.accountId ? t("savings.sameFromTo") : undefined,
+      categoryId: scheduled || roundup || d.categoryId ? undefined : t("common.required"),
+      fromAccountId: !scheduled && !roundup ? undefined : !d.fromAccountId ? t("common.required") : d.fromAccountId === d.accountId ? t("savings.sameFromTo") : undefined,
       startDate: scheduled && d.startDate < today && !(editing?.nextRun !== undefined && noon(editing.nextRun) === d.startDate) ? t("savings.startInPast") : undefined,
       accountId: d.accountId ? undefined : t("common.required"),
       amount: amount.err,
@@ -149,7 +168,7 @@ export default function SavingsForm() {
       : editing && isScheduled(editing) && editing.nextRun !== undefined && noon(editing.nextRun) === d.startDate && editing.frequency === d.frequency
         ? editing.nextRun
         : d.startDate;
-    const data = { name: d.name.trim(), trigger: d.trigger, categoryId: scheduled ? "" : d.categoryId, accountId: d.accountId, mode: d.mode, amount: amount.minor };
+    const data = { name: d.name.trim(), trigger: d.trigger, categoryId: scheduled || roundup ? "" : d.categoryId, accountId: d.accountId, mode: roundup ? ("fixed" as const) : d.mode, amount: amount.minor };
     const endDate = d.endDate !== undefined ? startOfDay(d.endDate) + 12 * 3600_000 : undefined;
     const goal = d.endDate !== undefined && d.goal ? parse(d.goal).minor : undefined;
     setSaving(true);
@@ -158,12 +177,13 @@ export default function SavingsForm() {
         await savingsRepo.update(db, uid, editing.id, {
           ...data,
           step: d.mode === "incremental" ? step.minor : null,
-          fromAccountId: scheduled ? d.fromAccountId : null,
+          fromAccountId: scheduled || roundup ? d.fromAccountId : null,
           frequency: scheduled ? d.frequency : null,
           nextRun: nextRun ?? null,
           // Fecha sin cambios: conserva el ancla; fecha nueva: su día es el ancla.
           anchorDay: nextRun === undefined ? null : nextRun === editing.nextRun ? (editing.anchorDay ?? null) : new Date(nextRun).getDate(),
-          ...(!scheduled && editing.trigger === "schedule" ? { cursor: Date.now() } : {}),
+          // Al cambiar a "por depósito" o "redondeo" solo cuentan los movimientos de ahora en adelante.
+          ...(!scheduled && (editing.trigger ?? "deposit") !== d.trigger ? { cursor: Date.now() } : {}),
           endDate: endDate ?? null,
           goal: goal ?? null,
           confirm: d.confirm,
@@ -175,6 +195,7 @@ export default function SavingsForm() {
           ...(d.mode === "incremental" ? { step: step.minor } : {}),
           ...(endDate !== undefined ? { endDate } : {}),
           ...(scheduled && nextRun !== undefined ? { fromAccountId: d.fromAccountId, frequency: d.frequency, nextRun, anchorDay: new Date(nextRun).getDate() } : {}),
+          ...(roundup ? { fromAccountId: d.fromAccountId } : {}),
           ...(goal !== undefined ? { goal } : {}),
           confirm: d.confirm,
           appliedCount: 0,
@@ -198,6 +219,20 @@ export default function SavingsForm() {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <Stack.Screen options={{ title: editing ? t("savings.edit") : t("savings.new") }} />
       <Screen>
+        {!editing && (
+          <Card style={{ backgroundColor: colors.primarySoft }}>
+            <Label>{t("challenge.title")}</Label>
+            <Chips
+              items={[
+                { value: "52weeks", label: t("challenge.weeks") },
+                { value: "roundup", label: t("challenge.roundup") },
+              ]}
+              value=""
+              onChange={(v) => challenge(v as "52weeks" | "roundup")}
+            />
+            <Help>{t("challenge.help")}</Help>
+          </Card>
+        )}
         <Field label={t("savings.name")} value={d.name} onChangeText={(v) => set("name", v)} placeholder={t("savings.namePlaceholder")} error={errors.name} />
 
         <Label>{t("savings.when")}</Label>
@@ -205,6 +240,7 @@ export default function SavingsForm() {
           items={[
             { value: "deposit", label: t("savings.triggerDeposit") },
             { value: "schedule", label: t("savings.triggerSchedule") },
+            { value: "roundup", label: t("savings.triggerRoundup") },
           ]}
           value={d.trigger}
           onChange={(v) => set("trigger", v as SavingsTrigger)}
@@ -218,6 +254,8 @@ export default function SavingsForm() {
             {d.frequency === "semimonthly" && <Help>{t("savings.semimonthlyHelp")}</Help>}
             <DateField label={editing && isScheduled(editing) ? t("savings.nextDate") : t("savings.startDate")} value={d.startDate} onChange={(v) => set("startDate", v)} error={errors.startDate} />
           </>
+        ) : roundup ? (
+          <SelectField label={t("savings.roundupFrom")} value={d.fromAccountId} onChange={(v) => set("fromAccountId", v)} options={accOptions} error={errors.fromAccountId} />
         ) : (
           <SelectField
             label={t("savings.trigger")}
@@ -230,25 +268,30 @@ export default function SavingsForm() {
 
         <SelectField label={t("savings.destination")} value={d.accountId} onChange={(v) => set("accountId", v)} options={accOptions} error={errors.accountId} />
 
-        <Label>{t("savings.mode")}</Label>
-        <Chips
+        {!roundup && <Label>{t("savings.mode")}</Label>}
+        {!roundup && <Chips
           items={[
             { value: "fixed", label: t("savings.mode.fixed") },
             { value: "incremental", label: t("savings.mode.incremental") },
           ]}
           value={d.mode}
           onChange={(v) => set("mode", v as SavingsMode)}
-        />
-        <Field label={d.mode === "fixed" ? t("savings.amountFixed") : t("savings.amountInitial")} value={d.amount} onChangeText={(v) => set("amount", v)} keyboardType="decimal-pad" error={errors.amount} />
-        {d.mode === "incremental" && <Field label={t("savings.step")} value={d.step} onChangeText={(v) => set("step", v)} keyboardType="decimal-pad" error={errors.step} />}
-        {preview && <Text style={{ color: colors.primary, fontWeight: "500" }}>{preview}</Text>}
+        />}
+        <AmountField label={roundup ? t("savings.roundupUnit") : d.mode === "fixed" ? t("savings.amountFixed") : t("savings.amountInitial")} value={d.amount} onChangeText={(v) => set("amount", v)} keyboardType="decimal-pad" error={errors.amount} />
+        {roundup && amountParsed.minor ? (
+          <Text style={{ color: colors.primary, fontWeight: "500" }}>
+            {t("savings.roundupPreview", { spent: money(4730), saved: money(roundupAmount(4730, amountParsed.minor)) })}
+          </Text>
+        ) : null}
+        {!roundup && d.mode === "incremental" && <AmountField label={t("savings.step")} value={d.step} onChangeText={(v) => set("step", v)} keyboardType="decimal-pad" error={errors.step} />}
+        {preview && !roundup && <Text style={{ color: colors.primary, fontWeight: "500" }}>{preview}</Text>}
         {editing && d.mode === "incremental" && <SwitchRow label={t("savings.resetCount")} value={d.reset} onChange={(v) => set("reset", v)} />}
 
         <SwitchRow label={t("savings.endDate")} help={t("savings.endDateHelp")} value={d.endDate !== undefined} onChange={(on) => set("endDate", on ? noon(Date.now() + 180 * 86_400_000) : undefined)} />
         {d.endDate !== undefined && (
           <>
             <DateField label={t("savings.endDate")} value={d.endDate} onChange={(v) => set("endDate", v)} error={errors.endDate} />
-            <Field label={t("savings.goal")} value={d.goal} onChangeText={(v) => set("goal", v)} keyboardType="decimal-pad" placeholder={t("common.optional")} error={errors.goal} />
+            <AmountField label={t("savings.goal")} value={d.goal} onChangeText={(v) => set("goal", v)} keyboardType="decimal-pad" placeholder={t("common.optional")} error={errors.goal} />
           </>
         )}
         {projection && (
@@ -267,7 +310,7 @@ export default function SavingsForm() {
         )}
 
         <SwitchRow label={t("savings.confirm")} help={t("savings.confirmHelp")} value={d.confirm} onChange={(v) => set("confirm", v)} />
-        <Help>{scheduled ? t("savings.helpSchedule") : t("savings.help")}</Help>
+        <Help>{scheduled ? t("savings.helpSchedule") : roundup ? t("savings.helpRoundup") : t("savings.help")}</Help>
 
         <Button label={saving ? t("common.saving") : t("common.save")} onPress={save} disabled={saving} />
         {editing && (

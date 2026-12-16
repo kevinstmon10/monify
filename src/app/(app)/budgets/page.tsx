@@ -33,6 +33,7 @@ import { useFinance } from "@/features/data/FinanceDataProvider";
 import { useT } from "@/features/preferences/PreferencesProvider";
 import { saveErrorMessage } from "@/lib/errors";
 import { firestore } from "@/lib/firebase/client";
+import { AmountField } from "@/components/ui/AmountField";
 
 const STATUS_COLOR = { ok: "primary", warning: "warning", over: "error" } as const;
 
@@ -135,7 +136,7 @@ export default function BudgetsPage() {
         </Card>
       ) : (
         <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" } }}>
-          {rows.map(({ budget, category, spent, remaining, ratio, status }) => (
+          {rows.map(({ budget, category, spent, limit, remaining, ratio, status }) => (
             <Card key={budget.id} sx={{ position: "relative" }}>
               <CardActionArea onClick={() => openEdit(budget)} sx={{ p: 2.5, pr: 7 }}>
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2 }}>
@@ -145,7 +146,7 @@ export default function BudgetsPage() {
                       {categoryPath(category, categoryById)}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      {t("budgets.spentOf", { spent: money(spent), limit: money(budget.amount) })}
+                      {t("budgets.spentOf", { spent: money(spent), limit: money(limit) })}
                     </Typography>
                   </Box>
                 </Box>
@@ -212,10 +213,10 @@ export default function BudgetsPage() {
               { isDisabled: (c) => !available.includes(c) },
             )}
           </TextField>
-          <TextField
+          <AmountField
             label={t("budgets.limit")}
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onValueChange={(v) => setAmount(v)}
             error={Boolean(fieldErr.amount)}
             helperText={fieldErr.amount}
             required

@@ -1,4 +1,4 @@
-import { router, Stack } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { addMonths, startOfMonth } from "@core/utils/dates";
@@ -14,7 +14,9 @@ const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%
 /** Reportes del mes: comparación con el anterior, en qué gastaste, cierre estimado, patrimonio y etiquetas. */
 export default function Reports() {
   const { transactions, accounts, recurring, categoryById, money, t, locale } = useFinance();
-  const [month, setMonth] = useState(startOfMonth(Date.now()));
+  // ?month=… al tocar la notificación del resumen mensual.
+  const param = Number(useLocalSearchParams<{ month?: string }>().month);
+  const [month, setMonth] = useState(() => startOfMonth(param > 0 && param < Date.now() ? param : Date.now()));
   const isCurrent = month === startOfMonth(Date.now());
   const r = useMemo(() => monthReport(transactions, month, categoryById), [transactions, month, categoryById]);
   const proj = useMemo(() => monthEndProjection(accounts, transactions, recurring), [accounts, transactions, recurring]);

@@ -32,6 +32,7 @@ import { useT } from "@/features/preferences/PreferencesProvider";
 import { TransactionsToolbarActions } from "@/features/transactions/TransactionsToolbarActions";
 import { useTransactionDialog } from "@/features/transactions/TransactionDialogProvider";
 import { TransactionList } from "@/features/transactions/TransactionList";
+import { AmountField } from "@/components/ui/AmountField";
 
 type Period = "month" | "range" | "all";
 const DAY = 24 * 3600 * 1000;
@@ -230,16 +231,16 @@ export default function TransactionsPage() {
             <MenuItem value="none">{t("common.noCategory")}</MenuItem>
             {categoryMenuItems(categoryTree, { avatars: false })}
           </TextField>
-          <TextField
+          <AmountField
             label={t("filters.minAmount")}
             value={minAmount}
-            onChange={(e) => setMinAmount(e.target.value)}
+            onValueChange={(v) => setMinAmount(v)}
             slotProps={{ htmlInput: { inputMode: "decimal" }, input: { startAdornment: <InputAdornment position="start">$</InputAdornment> } }}
           />
-          <TextField
+          <AmountField
             label={t("filters.maxAmount")}
             value={maxAmount}
-            onChange={(e) => setMaxAmount(e.target.value)}
+            onValueChange={(v) => setMaxAmount(v)}
             slotProps={{ htmlInput: { inputMode: "decimal" }, input: { startAdornment: <InputAdornment position="start">$</InputAdornment> } }}
           />
           <TextField

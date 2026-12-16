@@ -238,7 +238,7 @@ function BudgetsWidget() {
         <EmptyState title={t("budgets.emptyTitle")} />
       ) : (
         <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, display: "grid", gap: 2 }}>
-          {rows.slice(0, 6).map(({ budget, category, spent, ratio, status }) => (
+          {rows.slice(0, 6).map(({ budget, category, spent, limit, ratio, status }) => (
             <Box component="li" key={budget.id} sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
               <CategoryAvatar category={category} size={32} />
               <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -247,7 +247,7 @@ function BudgetsWidget() {
                     {categoryPath(category, categoryById)}
                   </Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
-                    {t("budgets.spentOf", { spent: money(spent), limit: money(budget.amount) })}
+                    {t("budgets.spentOf", { spent: money(spent), limit: money(limit) })}
                   </Typography>
                 </Box>
                 <LinearProgress

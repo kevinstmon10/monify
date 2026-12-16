@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountBalances, amountInput, budgetProgress, summarize, toMinorUnits } from "../utils/money";
+import { accountBalances, amountInput, budgetProgress, formatAmountTyping, summarize, toMinorUnits } from "../utils/money";
 import { savingsAmountAt } from "../utils/savings";
 import { account, day, tx } from "./fixtures";
 
@@ -72,5 +72,20 @@ describe("savingsAmountAt", () => {
     expect(savingsAmountAt({ mode: "fixed", amount: 100 }, 5)).toBe(100);
     expect(savingsAmountAt({ mode: "incremental", amount: 100, step: 50 }, 0)).toBe(100);
     expect(savingsAmountAt({ mode: "incremental", amount: 100, step: 50 }, 3)).toBe(250);
+  });
+});
+
+describe("formatAmountTyping", () => {
+  it("agrupa miles mientras se escribe", () => {
+    expect(formatAmountTyping("1000", "es-MX")).toBe("1,000");
+    expect(formatAmountTyping("1,0000", "es-MX")).toBe("10,000");
+    expect(formatAmountTyping("1234567.5", "es-MX")).toBe("1,234,567.5");
+    expect(formatAmountTyping("12.345", "es-MX")).toBe("12.34");
+    expect(formatAmountTyping("1,000,", "es-MX")).toBe("1,000.");
+    expect(formatAmountTyping(".5", "es-MX")).toBe("0.5");
+    expect(formatAmountTyping("-1500", "es-MX")).toBe("-1,500");
+    expect(formatAmountTyping("", "es-MX")).toBe("");
+    expect(formatAmountTyping("1234,5", "de-DE")).toBe("1.234,5");
+    expect(toMinorUnits(formatAmountTyping("1234567.89", "es-MX"), "es-MX")).toBe(123456789);
   });
 });

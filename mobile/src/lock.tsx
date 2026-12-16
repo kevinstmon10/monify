@@ -74,5 +74,5 @@ const styles = StyleSheet.create({
   logo: { width: 80, height: 80 },
   title: { fontSize: 20, fontWeight: "600", color: colors.text },
   button: { backgroundColor: colors.primary, paddingVertical: 14, paddingHorizontal: 28, borderRadius: 14, minHeight: 48 },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  buttonText: { color: colors.onPrimary, fontSize: 16, fontWeight: "600" },
 });

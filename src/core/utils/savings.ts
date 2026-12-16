@@ -17,6 +17,17 @@ export function isScheduled(rule: Pick<SavingsRule, "trigger">): boolean {
   return rule.trigger === "schedule";
 }
 
+export function isRoundup(rule: Pick<SavingsRule, "trigger">): boolean {
+  return rule.trigger === "roundup";
+}
+
+/** Lo que falta para llegar al siguiente múltiplo de `unit`: 47.30 con unidad 10 → 2.70. */
+export function roundupAmount(amount: number, unit: number): number {
+  if (unit <= 0) return 0;
+  const rest = amount % unit;
+  return rest === 0 ? 0 : unit - rest;
+}
+
 /**
  * Siguiente fecha del calendario. Quincenal: el 15 y el último día de cada mes
  * (como se paga la quincena en México); una fecha intermedia salta al siguiente de esos dos días.
@@ -121,6 +132,11 @@ export function planSavings(
       if (plan) plans.push(plan);
       continue;
     }
+    if (isRoundup(rule)) {
+      const plan = planRoundup(rule, txs, currency);
+      if (plan) plans.push(plan);
+      continue;
+    }
     const cats = categoryIds(rule);
     const end = savingsEndExclusive(rule);
     const triggers = txs
@@ -136,6 +152,22 @@ export function planSavings(
     plans.push(acc.plan({ field: "cursor", from: rule.cursor, to: triggers[triggers.length - 1].createdAt }));
   }
   return plans;
+}
+
+/** Redondeo: cada gasto nuevo de la cuenta origen aparta lo que le falta para el múltiplo de `amount`. */
+function planRoundup(rule: SavingsRule, txs: Transaction[], currency: CurrencyCode): SavingsPlan | null {
+  if (!rule.fromAccountId || rule.fromAccountId === rule.accountId) return null;
+  const end = savingsEndExclusive(rule);
+  const triggers = txs
+    .filter((tx) => tx.type === "expense" && !tx.imported && !tx.savingsRuleId && tx.accountId === rule.fromAccountId && tx.createdAt > rule.cursor)
+    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  if (!triggers.length) return null;
+  const acc = accumulator(rule, currency);
+  for (const tx of triggers) {
+    if (end !== undefined && tx.date >= end) continue;
+    acc.add(savingsTxId(rule.id, tx.id), tx.date, tx.accountId, tx.currency, tx.id, roundupAmount(tx.amount, rule.amount));
+  }
+  return acc.plan({ field: "cursor", from: rule.cursor, to: triggers[triggers.length - 1].createdAt });
 }
 
 /** Apartados por calendario vencidos hasta hoy (y antes de la fecha fin). */
@@ -165,8 +197,8 @@ function accumulator(rule: SavingsRule, currency: CurrencyCode) {
   const transfers: SavingsTransfer[] = [];
   const pending: PendingSaving[] = [];
   return {
-    add(id: string, date: Millis, fromAccountId: string, txCurrency: CurrencyCode = currency, sourceTxId?: string) {
-      const amount = savingsAmountAt(rule, seq);
+    add(id: string, date: Millis, fromAccountId: string, txCurrency: CurrencyCode = currency, sourceTxId?: string, fixed?: number) {
+      const amount = fixed ?? savingsAmountAt(rule, seq);
       if (amount <= 0) return;
       seq += 1;
       if (rule.confirm) {
@@ -222,7 +254,8 @@ export function projectSavings(
   now = Date.now(),
 ): SavingsProjection | null {
   const end = savingsEndExclusive(rule);
-  if (end === undefined) return null;
+  // El redondeo depende de cada gasto: no hay una frecuencia que proyectar.
+  if (end === undefined || isRoundup(rule)) return null;
 
   let remainingDeposits = 0;
   let basis: SavingsProjection["basis"] = "assumedMonthly";
@@ -316,7 +349,7 @@ export function upcomingSavings(rules: SavingsRule[], now: Millis = Date.now(), 
         out.push({ rule, date: d, amount: savingsAmountAt(rule, n0 + k), n: n0 + k });
         d = nextSavingsDate(d, rule.frequency, savingsAnchor(rule));
       }
-    } else if (!isScheduled(rule)) {
+    } else if (!isScheduled(rule) && !isRoundup(rule)) {
       if (end !== undefined && now >= end) continue;
       out.push({ rule, amount: savingsAmountAt(rule, n0), n: n0 });
     }

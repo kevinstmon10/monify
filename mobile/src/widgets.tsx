@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useMemo, useState, type ReactNode } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Alert, Pressable, Text, View, type ColorValue } from "react-native";
 import { acceptPendingSaving, skipPendingSaving, snoozePendingSaving } from "@core/services/finance";
 import { acceptInvite, declineInvite } from "@core/services/shared";
 import type { DashboardWidget } from "@core/types/dashboard";
@@ -15,7 +15,7 @@ import { BarChart, Donut, HBars, LineChart, sliceColor, type Slice } from "./cha
 import { useFinance } from "./finance";
 import { db } from "./lib/firebase";
 import { TxRow } from "./rows";
-import { colors } from "./theme";
+import { colors, lines } from "./theme";
 import { actionSheet, Big, Button, Card, CatIcon, Empty, Icon, KV, ListCard, Muted, Progress, Row, showSaveError } from "./ui";
 
 export function WidgetCard({ title, action, children, padded = true }: { title: string; action?: { label: string; onPress: () => void }; children: ReactNode; padded?: boolean }) {
@@ -57,7 +57,7 @@ function Summary() {
   );
 }
 
-function Stat({ icon, label, value, color }: { icon: "south-west" | "north-east"; label: string; value: string; color: string }) {
+function Stat({ icon, label, value, color }: { icon: "south-west" | "north-east"; label: string; value: string; color: ColorValue }) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.soft, borderRadius: 12, padding: 12, gap: 2 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -145,7 +145,7 @@ function Budgets() {
           const color = p.status === "over" ? colors.expense : p.status === "warning" ? colors.warning : colors.primary;
           return (
             <View key={b.id} style={{ gap: 4 }}>
-              <KV k={categoryById.get(b.categoryId)?.name ?? "—"} v={t("budgets.spentOf", { spent: money(p.spent), limit: money(b.amount) })} />
+              <KV k={categoryById.get(b.categoryId)?.name ?? "—"} v={t("budgets.spentOf", { spent: money(p.spent), limit: money(p.limit) })} />
               <Progress ratio={p.ratio} color={color} />
             </View>
           );
@@ -318,7 +318,7 @@ export function Invites() {
   return (
     <>
       {invites.map((inv) => (
-        <Card key={inv.id} style={{ borderWidth: 1, borderColor: colors.primary }}>
+        <Card key={inv.id} style={{ borderWidth: 1, borderColor: lines.primary }}>
           <Text style={{ color: colors.text, fontSize: 15 }}>{t("shared.invited", { owner: inv.ownerName, name: inv.name })}</Text>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button small label={t("shared.accept")} onPress={() => acceptInvite(db, inv.id, me).catch((e) => showSaveError(e, t))} />
@@ -388,7 +388,7 @@ export function PendingSavings() {
                   onPress={() => run(item.id, () => acceptPendingSaving(db, uid, rule.id, item.id, currency, t("savings.autoNote", { name: rule.name })))}
                   style={{ backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}
                 >
-                  <Text style={{ color: "#fff", fontWeight: "600" }}>{t("alerts.accept")}</Text>
+                  <Text style={{ color: colors.onPrimary, fontWeight: "600" }}>{t("alerts.accept")}</Text>
                 </Pressable>
                 <Pressable
                   accessibilityLabel={t("alerts.more")}
@@ -432,7 +432,7 @@ export function Notices() {
         let title = "";
         let body = "";
         let icon = "notifications";
-        let color: string = colors.warning;
+        let color: ColorValue = colors.warning;
         if (a.kind === "recurringSoon") {
           const name = a.rule.note || categoryById.get(a.rule.categoryId ?? "")?.name || t(`type.${a.rule.type}`);
           title = t("notify.recurringTitle", { name });
@@ -442,7 +442,7 @@ export function Notices() {
         } else if (a.kind === "budget") {
           const name = categoryById.get(a.budget.categoryId)?.name ?? "—";
           title = a.ratio > 1 ? t("notify.budgetOverTitle", { name }) : t("notify.budgetTitle", { name, pct: Math.round(a.ratio * 100) });
-          body = t("notify.budgetBody", { spent: money(a.spent), limit: money(a.budget.amount) });
+          body = t("notify.budgetBody", { spent: money(a.spent), limit: money(a.limit) });
           icon = "pie_chart";
           color = a.ratio > 1 ? colors.expense : colors.warning;
         } else if (a.kind === "cardDue") {

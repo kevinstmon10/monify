@@ -1,5 +1,6 @@
 "use client";
 
+import { AmountField } from "@/components/ui/AmountField";
 import AddRounded from "@mui/icons-material/AddRounded";
 import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
 import EventRepeatRounded from "@mui/icons-material/EventRepeatRounded";
@@ -184,6 +185,7 @@ export default function SavingsPage() {
             });
 
   const scheduled = draft.trigger === "schedule";
+  const roundup = draft.trigger === "roundup";
   const goalParsed = draft.endDate && draft.goal ? parse(draft.goal) : {};
   const formProjection: SavingsProjection | null =
     draft.endDate && amountParsed.minor !== undefined && draft.accountId && (scheduled ? draft.startDate : draft.categoryId)
@@ -223,8 +225,8 @@ export default function SavingsPage() {
     const step = draft.mode === "incremental" ? parse(draft.step) : {};
     const errs: FieldErrors = {
       name: draft.name.trim() ? undefined : t("common.required"),
-      categoryId: scheduled || draft.categoryId ? undefined : t("common.required"),
-      fromAccountId: !scheduled
+      categoryId: scheduled || roundup || draft.categoryId ? undefined : t("common.required"),
+      fromAccountId: !scheduled && !roundup
         ? undefined
         : !draft.fromAccountId
           ? t("common.required")
@@ -259,9 +261,9 @@ export default function SavingsPage() {
     const data = {
       name: draft.name.trim(),
       trigger: draft.trigger,
-      categoryId: scheduled ? "" : draft.categoryId,
+      categoryId: scheduled || roundup ? "" : draft.categoryId,
       accountId: draft.accountId,
-      mode: draft.mode,
+      mode: roundup ? ("fixed" as const) : draft.mode,
       amount: amount.minor,
     };
     const endDate = draft.endDate ? fromDateInput(draft.endDate) : undefined;
@@ -272,13 +274,13 @@ export default function SavingsPage() {
         await savingsRepo.update(firestore(), uid, editing.id, {
           ...data,
           step: draft.mode === "incremental" ? step.minor : null,
-          fromAccountId: scheduled ? draft.fromAccountId : null,
+          fromAccountId: scheduled || roundup ? draft.fromAccountId : null,
           frequency: scheduled ? draft.frequency : null,
           nextRun: nextRun ?? null,
           // Fecha sin cambios: conserva el ancla; fecha nueva: su día es el ancla.
           anchorDay: nextRun === undefined ? null : nextRun === editing.nextRun ? (editing.anchorDay ?? null) : new Date(nextRun).getDate(),
-          // Al pasar de calendario a depósito, solo cuentan los depósitos desde ahora.
-          ...(!scheduled && editing.trigger === "schedule" ? { cursor: Date.now() } : {}),
+          // Al cambiar a depósito o redondeo, solo cuentan los movimientos desde ahora.
+          ...(!scheduled && (editing.trigger ?? "deposit") !== draft.trigger ? { cursor: Date.now() } : {}),
           endDate: endDate ?? null,
           goal: goal ?? null,
           confirm: draft.confirm,
@@ -290,6 +292,7 @@ export default function SavingsPage() {
           ...(draft.mode === "incremental" ? { step: step.minor } : {}),
           ...(endDate !== undefined ? { endDate } : {}),
           ...(scheduled && nextRun !== undefined ? { fromAccountId: draft.fromAccountId, frequency: draft.frequency, nextRun, anchorDay: new Date(nextRun).getDate() } : {}),
+          ...(roundup ? { fromAccountId: draft.fromAccountId } : {}),
           ...(goal !== undefined ? { goal } : {}),
           confirm: draft.confirm,
           appliedCount: 0,
@@ -364,8 +367,8 @@ export default function SavingsPage() {
             const category = categoryById.get(r.categoryId);
             const account = accountById.get(r.accountId);
             const sched = isScheduled(r);
-            const source = sched
-              ? accountById.get(r.fromAccountId ?? "")?.name ?? "—"
+            const source = sched || r.trigger === "roundup"
+              ? `${r.trigger === "roundup" ? `${t("savings.triggerRoundup")} · ` : ""}${accountById.get(r.fromAccountId ?? "")?.name ?? "—"}`
               : category
                 ? categoryPath(category, categoryById)
                 : "—";
@@ -499,6 +502,7 @@ export default function SavingsPage() {
             >
               <ToggleButton value="deposit">{t("savings.triggerDeposit")}</ToggleButton>
               <ToggleButton value="schedule">{t("savings.triggerSchedule")}</ToggleButton>
+              <ToggleButton value="roundup">{t("savings.triggerRoundup")}</ToggleButton>
             </ToggleButtonGroup>
           </Box>
 
@@ -549,6 +553,23 @@ export default function SavingsPage() {
                 />
               </Box>
             </>
+          ) : roundup ? (
+            <TextField
+              select
+              label={t("savings.roundupFrom")}
+              value={draft.fromAccountId}
+              onChange={(e) => set("fromAccountId", e.target.value)}
+              error={Boolean(errors.fromAccountId)}
+              helperText={errors.fromAccountId}
+              fullWidth
+              size="medium"
+            >
+              {activeAccounts.map((a) => (
+                <MenuItem key={a.id} value={a.id}>
+                  {a.name}
+                </MenuItem>
+              ))}
+            </TextField>
           ) : (
           <TextField
             select
@@ -593,7 +614,7 @@ export default function SavingsPage() {
             ))}
           </TextField>
 
-          <Box>
+          <Box sx={{ display: roundup ? "none" : undefined }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }} id="savings-mode-label">
               {t("savings.mode")}
             </Typography>
@@ -611,10 +632,10 @@ export default function SavingsPage() {
           </Box>
 
           <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: draft.mode === "incremental" ? "1fr 1fr" : "1fr" } }}>
-            <TextField
-              label={draft.mode === "fixed" ? t("savings.amountFixed") : t("savings.amountInitial")}
+            <AmountField
+              label={roundup ? t("savings.roundupUnit") : draft.mode === "fixed" ? t("savings.amountFixed") : t("savings.amountInitial")}
               value={draft.amount}
-              onChange={(e) => set("amount", e.target.value)}
+              onValueChange={(v) => set("amount", v)}
               error={Boolean(errors.amount)}
               helperText={errors.amount}
               required
@@ -625,11 +646,11 @@ export default function SavingsPage() {
                 input: { startAdornment: <InputAdornment position="start">{currency}</InputAdornment> },
               }}
             />
-            {draft.mode === "incremental" && (
-              <TextField
+            {!roundup && draft.mode === "incremental" && (
+              <AmountField
                 label={t("savings.step")}
                 value={draft.step}
-                onChange={(e) => set("step", e.target.value)}
+                onValueChange={(v) => set("step", v)}
                 error={Boolean(errors.step)}
                 helperText={errors.step}
                 required
@@ -661,10 +682,10 @@ export default function SavingsPage() {
               size="medium"
               slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: toDateInput(Date.now()) } }}
             />
-            <TextField
+            <AmountField
               label={t("savings.goal")}
               value={draft.goal}
-              onChange={(e) => set("goal", e.target.value)}
+              onValueChange={(v) => set("goal", v)}
               error={Boolean(errors.goal)}
               helperText={errors.goal ?? (draft.endDate ? t("common.optional") : t("savings.goalNeedsEnd"))}
               disabled={!draft.endDate}
@@ -704,7 +725,7 @@ export default function SavingsPage() {
           )}
 
           <Typography variant="body2" color="text.secondary">
-            {scheduled ? t("savings.helpSchedule") : t("savings.help")}
+            {scheduled ? t("savings.helpSchedule") : roundup ? t("savings.helpRoundup") : t("savings.help")}
           </Typography>
         </Stack>
       </FormDialog>

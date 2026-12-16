@@ -43,6 +43,7 @@ import { useT } from "@/features/preferences/PreferencesProvider";
 import { useTransactionDialog } from "@/features/transactions/TransactionDialogProvider";
 import { saveErrorMessage } from "@/lib/errors";
 import { firestore } from "@/lib/firebase/client";
+import { AmountField } from "@/components/ui/AmountField";
 
 const TYPES: AccountType[] = ["cash", "bank", "credit_card", "loan", "savings", "investment", "other"];
 const TYPE_ICON = {
@@ -339,10 +340,10 @@ export default function AccountsPage() {
               </MenuItem>
             ))}
           </TextField>
-          <TextField
+          <AmountField
             label={t("accounts.initialBalance")}
             value={initial}
-            onChange={(e) => setInitial(e.target.value)}
+            onValueChange={(v) => setInitial(v)}
             error={fieldErr.initial}
             helperText={fieldErr.initial ? t("tx.invalidAmount") : isDebtAccount({ type }) ? t("debts.initialHelp") : t("accounts.initialBalanceHelp")}
             fullWidth
@@ -356,10 +357,10 @@ export default function AccountsPage() {
             <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "1fr 1fr" }}>
               {type === "credit_card" && (
                 <>
-                  <TextField
+                  <AmountField
                     label={t("debts.limit")}
                     value={limit}
-                    onChange={(e) => setLimit(e.target.value)}
+                    onValueChange={(v) => setLimit(v)}
                     error={fieldErr.limit}
                     helperText={fieldErr.limit ? t("tx.invalidAmount") : t("common.optional")}
                     sx={{ gridColumn: "1 / -1" }}
@@ -391,10 +392,10 @@ export default function AccountsPage() {
                 helperText={fieldErr.rate ? t("tx.invalidAmount") : t("debts.rateHelp")}
                 slotProps={{ htmlInput: { inputMode: "decimal" }, input: { endAdornment: <InputAdornment position="end">%</InputAdornment> } }}
               />
-              <TextField
+              <AmountField
                 label={t("debts.minPayment")}
                 value={minPay}
-                onChange={(e) => setMinPay(e.target.value)}
+                onValueChange={(v) => setMinPay(v)}
                 error={fieldErr.minPay}
                 helperText={fieldErr.minPay ? t("tx.invalidAmount") : t("common.optional")}
                 slotProps={{ htmlInput: { inputMode: "decimal" }, input: { startAdornment: <InputAdornment position="start">{currency}</InputAdornment> } }}

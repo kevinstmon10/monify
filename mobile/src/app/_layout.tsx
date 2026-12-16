@@ -1,13 +1,14 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { FinanceProvider, signInWithGoogle, useAuthUser, useFinance } from "../finance";
 import { AppLock } from "../lock";
-import { colors } from "../theme";
+import { colors, hex } from "../theme";
+import { useIsDark } from "../theme-mode";
 
 /** Formularios: hojas modales sobre las pestañas. */
-const MODALS = ["tx", "account-form", "savings-form", "budget-form", "recurring-form", "category-form", "shared-form", "shared-manage"];
+const MODALS = ["tx", "import", "trip-form", "account-form", "savings-form", "budget-form", "recurring-form", "category-form", "shared-form", "shared-manage"];
 
 export default function RootLayout() {
   const { user, loading } = useAuthUser();
@@ -15,17 +16,37 @@ export default function RootLayout() {
   if (!user) return <Login />;
   return (
     <FinanceProvider user={user}>
-      <StatusBar style="dark" />
+      <ThemedStatusBar />
       <Locked>
-      <Stack screenOptions={{ headerTintColor: colors.primary, contentStyle: { backgroundColor: colors.bg } }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        {MODALS.map((name) => (
-          <Stack.Screen key={name} name={name} options={{ presentation: "modal" }} />
-        ))}
-      </Stack>
+      <AppStack />
       </Locked>
     </FinanceProvider>
   );
+}
+
+/** Las hojas llevan "Cancelar" a la izquierda: salir sin guardar no depende solo de deslizar. */
+function AppStack() {
+  const { t } = useFinance();
+  // La barra nativa de las hojas no resuelve bien los colores dinámicos: se pasa el del tema activo.
+  const tint = hex("primary", useIsDark());
+  const cancel = () => (
+    <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={10} style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingHorizontal: 8, opacity: pressed ? 0.5 : 1 })}>
+      <Text style={{ color: tint, fontSize: 17 }}>{t("common.cancel")}</Text>
+    </Pressable>
+  );
+  return (
+    <Stack screenOptions={{ headerTintColor: tint, contentStyle: { backgroundColor: colors.bg } }}>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      {MODALS.map((name) => (
+        <Stack.Screen key={name} name={name} options={{ presentation: "modal", headerLeft: cancel }} />
+      ))}
+    </Stack>
+  );
+}
+
+/** "auto" sigue a iOS, no al tema del perfil: con temas distintos el reloj quedaba invisible. */
+function ThemedStatusBar() {
+  return <StatusBar style={useIsDark() ? "light" : "dark"} />;
 }
 
 function Locked({ children }: { children: React.ReactNode }) {
@@ -68,6 +89,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: "700", color: colors.text },
   tagline: { fontSize: 16, color: colors.muted, textAlign: "center" },
   button: { backgroundColor: colors.primary, paddingVertical: 14, paddingHorizontal: 28, borderRadius: 14, minHeight: 48 },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  buttonText: { color: colors.onPrimary, fontSize: 16, fontWeight: "600" },
   error: { color: colors.expense, textAlign: "center" },
 });

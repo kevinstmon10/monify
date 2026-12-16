@@ -7,7 +7,7 @@ import { toMinorUnits } from "@core/utils/money";
 import { useFinance } from "../finance";
 import { db } from "../lib/firebase";
 import { ACCOUNT_ICON } from "../rows";
-import { Button, EMAIL_RE, Field, Help, Screen, SelectField, showSaveError } from "../ui";
+import { AmountField, Button, EMAIL_RE, Field, Help, Screen, SelectField, showSaveError } from "../ui";
 
 const TYPES: AccountType[] = ["bank", "cash", "savings", "credit_card", "investment", "other"];
 
@@ -55,7 +55,7 @@ export default function SharedForm() {
         <Help>{t("shared.intro")}</Help>
         <Field label={t("accounts.name")} value={name} onChangeText={setName} placeholder={t("shared.nameHelp")} autoFocus error={err.name ? t("common.required") : undefined} />
         <SelectField label={t("accounts.type")} value={type} onChange={(v) => setType(v as AccountType)} options={TYPES.map((v) => ({ value: v, label: t(`accounts.type.${v}`), icon: ACCOUNT_ICON[v] }))} />
-        <Field label={t("accounts.initialBalance")} value={initial} onChangeText={setInitial} keyboardType="numbers-and-punctuation" help={t("accounts.initialBalanceHelp")} error={err.initial ? t("tx.invalidAmount") : undefined} />
+        <AmountField label={t("accounts.initialBalance")} value={initial} onChangeText={setInitial} keyboardType="numbers-and-punctuation" help={t("accounts.initialBalanceHelp")} error={err.initial ? t("tx.invalidAmount") : undefined} />
         <Field
           label={t("shared.inviteLabel")}
           value={emails}

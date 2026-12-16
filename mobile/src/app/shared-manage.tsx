@@ -6,7 +6,7 @@ import { accountBalances, amountInput, toMinorUnits } from "@core/utils/money";
 import { useFinance } from "../finance";
 import { db } from "../lib/firebase";
 import { colors } from "../theme";
-import { Big, Button, Card, EMAIL_RE, CatIcon, confirm, Field, Icon, ListCard, Muted, Row, Screen, showSaveError, Title } from "../ui";
+import { AmountField, Big, Button, Card, CatIcon, confirm, EMAIL_RE, Field, Icon, ListCard, Muted, Row, Screen, showSaveError, Title } from "../ui";
 
 /** Administrar una cuenta compartida: nombre, miembros, invitaciones, salir o eliminar. */
 export default function SharedManage() {
@@ -111,7 +111,7 @@ export default function SharedManage() {
           <>
             <Title>{t("common.edit")}</Title>
             <Field label={t("accounts.name")} value={name} onChangeText={setName} />
-            <Field label={t("accounts.initialBalance")} value={initial} onChangeText={setInitial} keyboardType="numbers-and-punctuation" />
+            <AmountField label={t("accounts.initialBalance")} value={initial} onChangeText={setInitial} keyboardType="numbers-and-punctuation" />
             <Button small label={t("common.save")} onPress={saveInfo} disabled={busy} />
           </>
         )}

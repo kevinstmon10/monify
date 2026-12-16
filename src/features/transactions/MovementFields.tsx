@@ -16,6 +16,7 @@ import { categoryMenuItems } from "@/components/ui/categoryMenuItems";
 import { categoryPath } from "@core/utils/categories";
 import { useFinance } from "@/features/data/FinanceDataProvider";
 import { useT } from "@/features/preferences/PreferencesProvider";
+import { AmountField } from "@/components/ui/AmountField";
 
 /** Campos comunes a un movimiento y a una regla recurrente. */
 export * from "@core/utils/movement";
@@ -85,10 +86,10 @@ export function MovementFields({
         ))}
       </ToggleButtonGroup>
 
-      <TextField
+      <AmountField
         label={t("tx.amount")}
         value={value.amount}
-        onChange={(e) => set("amount", e.target.value)}
+        onValueChange={(v) => set("amount", v)}
         error={Boolean(errors.amount)}
         helperText={errors.amount}
         required

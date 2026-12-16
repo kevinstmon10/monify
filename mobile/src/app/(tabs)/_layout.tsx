@@ -4,12 +4,19 @@ import { NativeTabs } from "expo-router/native-tabs";
 import { useEffect } from "react";
 import { useFinance } from "../../finance";
 import { useNotifications } from "../../notify";
+import { useThemeMode } from "../../theme-mode";
+import { useShortcutRouting, useShortcutSummary, useWatchInbox, useSpotlight } from "../../shortcuts";
 import { colors } from "../../theme";
 
 /** Barra de pestañas nativa de iOS (Liquid Glass). Cada pestaña tiene su propia pila. */
 export default function TabsLayout() {
   const { t } = useFinance();
   useNotifications();
+  useThemeMode();
+  useShortcutSummary();
+  useShortcutRouting();
+  useWatchInbox();
+  useSpotlight();
   // Mantener pulsado el ícono de Monify: anotar un gasto o ingreso directo.
   useQuickActionRouting();
   useEffect(() => {

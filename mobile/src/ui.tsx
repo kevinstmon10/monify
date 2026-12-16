@@ -1,27 +1,15 @@
+import { BRAND_LOGOS } from "@core/brandLogos";
+import type { Brand } from "@core/brands";
+import Svg, { Path } from "react-native-svg";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useFinance } from "./finance";
 import { useState, type ComponentProps, type ReactNode } from "react";
-import {
-  ActionSheetIOS,
-  Alert,
-  FlatList,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-  type StyleProp,
-  type TextInputProps,
-  type ViewStyle,
-} from "react-native";
+import { ActionSheetIOS, Alert, FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useColorScheme, View, type StyleProp, type TextInputProps, type ViewStyle, type ColorValue } from "react-native";
 import { iconSymbol } from "@core/defaults";
 import { normalizeText } from "@core/utils/filters";
-import { colors } from "./theme";
+import { formatAmountTyping } from "@core/utils/money";
+import { colors, hex, lines } from "./theme";
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -33,16 +21,45 @@ export function materialName(icon: string | undefined): IconName {
   return (name in MaterialIcons.glyphMap ? name : "category") as IconName;
 }
 
-export function Icon({ name, size = 22, color = colors.muted }: { name: IconName; size?: number; color?: string }) {
-  return <MaterialIcons name={name} size={size} color={color} />;
+export function Icon({ name, size = 22, color = colors.muted }: { name: IconName; size?: number; color?: ColorValue }) {
+  return <MaterialIcons name={name} size={size} color={color as string} />;
 }
 
 /** Círculo de color con el icono de la categoría. */
-export function CatIcon({ icon, color, size = 40 }: { icon?: string; color?: string; size?: number }) {
+export function CatIcon({ icon, color, size = 40 }: { icon?: string; color?: ColorValue; size?: number }) {
   const c = color ?? colors.faint;
+  // Fondo con el mismo color al 13 %: funciona igual con colores de categoría y con los dinámicos del tema.
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c + "22", alignItems: "center", justifyContent: "center" }}>
-      <MaterialIcons name={materialName(icon)} size={size * 0.5} color={c} />
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", overflow: "hidden" }}
+    >
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: c, opacity: 0.13 }]} />
+      <MaterialIcons name={materialName(icon)} size={size * 0.5} color={c as string} />
+    </View>
+  );
+}
+
+/** Insignia de una marca (servicio o banco): su logotipo, o sus iniciales si no hay, sobre su color. */
+export function BrandIcon({ brand, size = 40 }: { brand: Brand; size?: number }) {
+  const n = brand.label.length;
+  const logo = BRAND_LOGOS[brand.id];
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: brand.color, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border }}
+    >
+      {logo ? (
+        <Svg width={size * 0.54} height={size * 0.54} viewBox="0 0 24 24">
+          <Path d={logo.d} fill={brand.fg ?? "#FFFFFF"} />
+        </Svg>
+      ) : (
+        <Text style={{ color: brand.fg ?? "#FFFFFF", fontWeight: "800", fontSize: size * (n <= 1 ? 0.48 : n === 2 ? 0.38 : n === 3 ? 0.3 : 0.24), letterSpacing: -0.3 }} numberOfLines={1}>
+          {brand.label}
+        </Text>
+      )}
     </View>
   );
 }
@@ -65,7 +82,7 @@ export function Screen({ children, padded = true }: { children: ReactNode; padde
 export function Card({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
   if (onPress)
     return (
-      <Pressable onPress={onPress} style={({ pressed }) => [s.card, style, pressed && { opacity: 0.7 }]}>
+      <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.card, style, pressed && { opacity: 0.7 }]}>
         {children}
       </Pressable>
     );
@@ -85,7 +102,7 @@ export function Muted({ children, style }: { children: ReactNode; style?: StyleP
   return <Text style={[{ color: colors.muted, fontSize: 14 }, style]}>{children}</Text>;
 }
 
-export function Big({ children, color = colors.text }: { children: ReactNode; color?: string }) {
+export function Big({ children, color = colors.text }: { children: ReactNode; color?: ColorValue }) {
   return <Text style={{ fontSize: 30, fontWeight: "700", color, letterSpacing: -0.5 }}>{children}</Text>;
 }
 
@@ -161,16 +178,17 @@ export function Button({
   disabled?: boolean;
   small?: boolean;
 }) {
-  const bg = kind === "primary" ? colors.primary : kind === "danger" ? "#FEE2E2" : colors.card;
-  const fg = kind === "primary" ? "#fff" : kind === "danger" ? colors.expense : colors.text;
+  const bg = kind === "primary" ? colors.primary : kind === "danger" ? colors.expenseSoft : colors.card;
+  const fg = kind === "primary" ? colors.onPrimary : kind === "danger" ? colors.expense : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => [
         s.button,
-        small && { paddingVertical: 8, paddingHorizontal: 12, minHeight: 36 },
+        small && { paddingVertical: 8, paddingHorizontal: 12, minHeight: 44 },
         { backgroundColor: bg },
         kind === "secondary" && { borderWidth: 1, borderColor: colors.border },
         (pressed || disabled) && { opacity: 0.6 },
@@ -199,11 +217,17 @@ export function Field({ label, error, help, ...props }: TextInputProps & { label
         placeholderTextColor={colors.faint}
         accessibilityLabel={label}
         {...props}
-        style={[s.input, error ? { borderColor: colors.expense } : null, props.style]}
+        style={[s.input, error ? { borderColor: lines.expense } : null, props.style]}
       />
       {error ? <Text style={s.error}>{error}</Text> : help ? <Text style={s.help}>{help}</Text> : null}
     </View>
   );
+}
+
+/** Campo de monto: agrupa miles mientras se escribe ("1000" -> "1,000"). */
+export function AmountField({ value, onChangeText, ...props }: Omit<TextInputProps, "value" | "onChangeText"> & { label: string; error?: string; help?: string; value: string; onChangeText: (v: string) => void }) {
+  const { numLocale } = useFinance();
+  return <Field keyboardType="decimal-pad" {...props} value={formatAmountTyping(value, numLocale)} onChangeText={(v) => onChangeText(formatAmountTyping(v, numLocale))} />;
 }
 
 export function Label({ children }: { children: ReactNode }) {
@@ -238,9 +262,9 @@ export function Chips<T extends string>({
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(it.value)}
-            style={[s.chip, on && s.chipOn]}
+            style={({ pressed }) => [s.chip, on && s.chipOn, pressed && { opacity: 0.6 }]}
           >
-            <Text style={{ color: on ? "#fff" : colors.text, fontWeight: on ? "600" : "400" }}>{it.label}</Text>
+            <Text style={{ color: on ? colors.onPrimary : colors.text, fontWeight: on ? "600" : "400" }}>{it.label}</Text>
           </Pressable>
         );
       })}
@@ -255,6 +279,8 @@ export interface SelectOption {
   depth?: number;
   icon?: string;
   color?: string;
+  /** Si se da, se muestra su insignia en lugar del icono. */
+  brand?: Brand;
   hint?: string;
 }
 
@@ -292,9 +318,9 @@ export function SelectField({
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${current?.label ?? placeholder}`}
         onPress={() => setOpen(true)}
-        style={[s.input, { flexDirection: "row", alignItems: "center", gap: 10 }, error ? { borderColor: colors.expense } : null]}
+        style={[s.input, { flexDirection: "row", alignItems: "center", gap: 10 }, error ? { borderColor: lines.expense } : null]}
       >
-        {current?.icon !== undefined && <CatIcon icon={current.icon} color={current.color} size={28} />}
+        {current?.brand ? <BrandIcon brand={current.brand} size={28} /> : current?.icon !== undefined && <CatIcon icon={current.icon} color={current.color} size={28} />}
         <Text style={{ flex: 1, fontSize: 17, color: current ? colors.text : colors.faint }} numberOfLines={1}>
           {current?.label ?? (value === "" && noneLabel ? noneLabel : placeholder)}
         </Text>
@@ -337,7 +363,7 @@ export function SelectField({
                   }}
                   style={({ pressed }) => [s.option, { paddingLeft: 16 + (o.depth ?? 0) * 28 }, pressed && { backgroundColor: colors.soft }]}
                 >
-                  {o.icon !== undefined && <CatIcon icon={o.icon} color={o.color} size={32} />}
+                  {o.brand ? <BrandIcon brand={o.brand} size={32} /> : o.icon !== undefined && <CatIcon icon={o.icon} color={o.color} size={32} />}
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 17, color: colors.text }}>{o.label}</Text>
                     {o.hint ? <Text style={s.help}>{o.hint}</Text> : null}
@@ -359,6 +385,7 @@ export const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 /** Fecha (millis a mediodía local) con el selector compacto nativo. */
 export function DateField({ label, value, onChange, minimumDate, help, error }: { label: string; value: number; onChange: (ms: number) => void; minimumDate?: number; help?: string; error?: string }) {
   const { locale } = useFinance();
+  const scheme = useColorScheme();
   return (
     <View style={{ gap: 6 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 }}>
@@ -368,7 +395,7 @@ export function DateField({ label, value, onChange, minimumDate, help, error }: 
           mode="date"
           display={Platform.OS === "ios" ? "compact" : "default"}
           minimumDate={minimumDate !== undefined ? new Date(minimumDate) : undefined}
-          accentColor={colors.primary}
+          accentColor={hex("primary", scheme === "dark")}
           locale={locale}
           onValueChange={(_, d) => onChange(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime())}
         />
@@ -390,9 +417,13 @@ export function SwitchRow({ label, help, value, onChange }: { label: string; hel
   );
 }
 
-export function Progress({ ratio, color = colors.primary, height = 8 }: { ratio: number; color?: string; height?: number }) {
+export function Progress({ ratio, color = colors.primary, height = 8 }: { ratio: number; color?: ColorValue; height?: number }) {
   return (
-    <View style={{ height, borderRadius: height / 2, backgroundColor: colors.soft, overflow: "hidden" }}>
+    <View
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.max(0, Math.min(1, ratio)) * 100) }}
+      style={{ height, borderRadius: height / 2, backgroundColor: colors.soft, overflow: "hidden" }}
+    >
       <View style={{ width: `${Math.max(0, Math.min(1, ratio)) * 100}%`, height, backgroundColor: color, borderRadius: height / 2 }} />
     </View>
   );
@@ -410,7 +441,7 @@ export function Empty({ icon = "inbox", title, desc, action }: { icon?: IconName
 }
 
 /** Pareja etiqueta/valor en una línea. */
-export function KV({ k, v, color }: { k: string; v: string; color?: string }) {
+export function KV({ k, v, color }: { k: string; v: string; color?: ColorValue }) {
   return (
     <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
       <Text style={{ color: colors.muted, flex: 1 }}>{k}</Text>
@@ -468,8 +499,8 @@ export const s = StyleSheet.create({
   input: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 17, minHeight: 48, color: colors.text },
   error: { color: colors.expense, fontSize: 13 },
   help: { color: colors.muted, fontSize: 13 },
-  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, minHeight: 40, justifyContent: "center" },
-  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, minHeight: 44, justifyContent: "center" },
+  chipOn: { backgroundColor: colors.primary, borderColor: "transparent" },
   button: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", paddingVertical: 14, paddingHorizontal: 18, borderRadius: 14, minHeight: 48 },
   sheetHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16 },
   option: { flexDirection: "row", alignItems: "center", gap: 12, paddingRight: 16, paddingVertical: 12, minHeight: 52 },

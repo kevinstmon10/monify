@@ -76,14 +76,15 @@ export default function Savings() {
           savings.map((r) => {
             const sched = isScheduled(r);
             const cat = categoryById.get(r.categoryId);
-            const source = sched ? (accountById.get(r.fromAccountId ?? "")?.name ?? "—") : cat ? categoryPath(cat, categoryById) : "—";
+            const round = r.trigger === "roundup";
+            const source = sched || round ? `${round ? `${t("savings.triggerRoundup")} · ` : ""}${accountById.get(r.fromAccountId ?? "")?.name ?? "—"}` : cat ? categoryPath(cat, categoryById) : "—";
             const ended = isEnded(r);
             const projection = r.endDate !== undefined ? projectSavings(r, transactions, recurring, categoryWithChildren(r.categoryId, categories)) : null;
             const status = projection?.status;
             return (
               <Card key={r.id} onPress={() => router.push({ pathname: "/savings-form", params: { id: r.id } })}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12, opacity: r.active ? 1 : 0.55 }}>
-                  <CatIcon icon={sched ? "event_repeat" : cat?.icon} color={sched ? colors.primary : cat?.color} />
+                  <CatIcon icon={sched ? "event_repeat" : round ? "savings" : cat?.icon} color={sched || round ? colors.primary : cat?.color} />
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 17, fontWeight: "600", color: colors.text }} numberOfLines={1}>
                       {r.name}

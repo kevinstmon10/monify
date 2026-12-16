@@ -75,13 +75,18 @@ export default function Movements() {
   const header = (
     <View style={{ gap: 12, paddingBottom: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Pressable accessibilityLabel={t("common.previousMonth")} hitSlop={10} onPress={() => setMonth((m) => addMonths(m ?? startOfMonth(Date.now()), -1))} style={{ padding: 6 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("common.previousMonth")} hitSlop={10} onPress={() => setMonth((m) => addMonths(m ?? startOfMonth(Date.now()), -1))} style={{ padding: 6 }}>
           <Icon name="chevron-left" size={28} color={colors.primary} />
         </Pressable>
-        <Pressable onPress={() => setMonth((m) => (m === null ? startOfMonth(Date.now()) : null))} accessibilityHint={t("filters.all")}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setMonth((m) => (m === null ? startOfMonth(Date.now()) : null))}
+          accessibilityHint={t("filters.all")}
+          style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingHorizontal: 8, opacity: pressed ? 0.6 : 1 })}
+        >
           <Text style={{ fontSize: 17, fontWeight: "600", color: colors.text }}>{cap(monthLabel)}</Text>
         </Pressable>
-        <Pressable accessibilityLabel={t("common.nextMonth")} hitSlop={10} onPress={() => setMonth((m) => addMonths(m ?? startOfMonth(Date.now()), 1))} style={{ padding: 6 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("common.nextMonth")} hitSlop={10} onPress={() => setMonth((m) => addMonths(m ?? startOfMonth(Date.now()), 1))} style={{ padding: 6 }}>
           <Icon name="chevron-right" size={28} color={colors.primary} />
         </Pressable>
       </View>
@@ -95,7 +100,12 @@ export default function Movements() {
         value={type}
         onChange={(v) => setType(v as TransactionType | "")}
       />
-      <Pressable onPress={() => setMore((x) => !x)} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: more }}
+        onPress={() => setMore((x) => !x)}
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, alignSelf: "flex-start", opacity: pressed ? 0.6 : 1 })}
+      >
         <Icon name="tune" size={18} color={colors.primary} />
         <Text style={{ color: colors.primary, fontWeight: "600" }}>
           {t("filters.more")}

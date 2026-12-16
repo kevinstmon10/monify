@@ -7,9 +7,18 @@ import { CatIcon, ListCard, Row, Screen } from "../../../ui";
 export default function More() {
   const { t, me, profile } = useFinance();
   const items: { href: string; icon: string; color: string; label: string }[] = [
+    { href: "/more/ask", icon: "chat", color: "#8B5CF6", label: t("ask.title") },
     { href: "/more/reports", icon: "insights", color: "#6A4CE2", label: t("nav.reports") },
     { href: "/more/budgets", icon: "pie_chart", color: "#F47230", label: t("nav.budgets") },
+    { href: "/more/calendar", icon: "calendar_month", color: "#2563EB", label: t("cal.title") },
+    { href: "/more/networth", icon: "account_balance", color: "#059669", label: t("nw.title") },
     { href: "/more/recurring", icon: "event_repeat", color: "#257DE0", label: t("nav.recurring") },
+    { href: "/more/subscriptions", icon: "subscriptions", color: "#D6336C", label: t("subs.title") },
+    { href: "/more/installments", icon: "credit_score", color: "#7C3AED", label: t("msi.title") },
+    { href: "/more/owed", icon: "call_split", color: "#0891B2", label: t("split.title") },
+    { href: "/more/trips", icon: "flight", color: "#EA580C", label: t("trips.title") },
+    { href: "/import", icon: "upload_file", color: "#0E9F6E", label: t("import.title") },
+    { href: "/more/rules", icon: "rule", color: "#0D9488", label: t("rules.title") },
     { href: "/more/debts", icon: "request_quote", color: "#EC4647", label: t("debts.title") },
     { href: "/more/categories", icon: "category", color: "#00B894", label: t("nav.categories") },
     { href: "/more/settings", icon: "settings", color: "#64748B", label: t("nav.settings") },

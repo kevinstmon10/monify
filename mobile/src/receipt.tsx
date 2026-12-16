@@ -37,6 +37,7 @@ export function ReceiptField({
   value,
   onChange,
   onRead,
+  autoOpen,
 }: {
   txId?: string;
   sharedId?: string;
@@ -45,6 +46,8 @@ export function ReceiptField({
   onChange: (v: ReceiptChange) => void;
   /** Líneas de texto leídas de la foto recién tomada o elegida. */
   onRead?: (lines: string[]) => void;
+  /** Abrir la cámara al aparecer (atajo "Escanear ticket"). */
+  autoOpen?: "camera";
 }) {
   const { uid, t } = useFinance();
   const [stored, setStored] = useState<string | null>(null);
@@ -64,6 +67,14 @@ export function ReceiptField({
       alive = false;
     };
   }, [txId, sharedId, hasReceipt, uid]);
+
+  useEffect(() => {
+    if (!autoOpen) return;
+    // Tras la animación de la hoja modal; antes iOS no presenta la cámara.
+    const timer = setTimeout(() => void pick(autoOpen), 700);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpen]);
 
   const shown = value.kind === "new" ? value.dataUrl : value.kind === "remove" ? null : stored;
 

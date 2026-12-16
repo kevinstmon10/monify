@@ -58,7 +58,10 @@ export default function Budgets() {
                     <CatIcon icon={c?.icon} color={c?.color} />
                     <View style={{ flex: 1 }}>
                       <Text style={{ fontSize: 16, fontWeight: "600", color: colors.text }}>{c?.name ?? "—"}</Text>
-                      <Muted style={{ fontSize: 13 }}>{t("budgets.spentOf", { spent: money(p.spent), limit: money(b.amount) })}</Muted>
+                      <Muted style={{ fontSize: 13 }}>{t("budgets.spentOf", { spent: money(p.spent), limit: money(p.limit) })}</Muted>
+                      {b.rollover && p.carry !== 0 && (
+                        <Muted style={{ fontSize: 12 }}>{t(p.carry > 0 ? "budgets.carryPlus" : "budgets.carryMinus", { amount: money(Math.abs(p.carry)) })}</Muted>
+                      )}
                     </View>
                     <Text style={{ fontWeight: "700", color }}>{Math.round(p.ratio * 100)}%</Text>
                   </View>

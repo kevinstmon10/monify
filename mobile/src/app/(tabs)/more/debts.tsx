@@ -7,7 +7,8 @@ import { accountBalances, amountInput, toMinorUnits } from "@core/utils/money";
 import { useFinance } from "../../../finance";
 import { ACCOUNT_ICON } from "../../../rows";
 import { colors } from "../../../theme";
-import { Big, Button, Card, CatIcon, Chips, Empty, Field, Help, ListCard, Muted, Row, Screen, Title } from "../../../ui";
+import { accountBrand } from "@core/brands";
+import { AmountField, Big, BrandIcon, Button, Card, CatIcon, Chips, Empty, Help, ListCard, Muted, Row, Screen, Title } from "../../../ui";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -71,7 +72,7 @@ export default function Debts() {
               <Row
                 key={a.id}
                 last={i === upcoming.length - 1}
-                left={<CatIcon icon={ACCOUNT_ICON[a.type]} color={colors.expense} />}
+                left={accountBrand(a) ? <BrandIcon brand={accountBrand(a)!} /> : <CatIcon icon={ACCOUNT_ICON[a.type]} color={colors.expense} />}
                 title={a.name}
                 subtitle={`${cap(dayFmt.format(date))}${a.minPayment ? ` · ${t("debts.minShort", { amount: money(a.minPayment) })}` : ""}`}
                 right={<Button small label={t("debts.pay")} onPress={() => router.push({ pathname: "/tx", params: { type: "transfer" } })} />}
@@ -82,7 +83,7 @@ export default function Debts() {
 
         <Title>{t("debts.planTitle")}</Title>
         <Help>{t("debts.planDesc")}</Help>
-        <Field label={t("debts.budget")} value={budgetInput} onChangeText={setBudgetText} keyboardType="decimal-pad" help={t("debts.budgetHelp", { amount: money(minimums) })} />
+        <AmountField label={t("debts.budget")} value={budgetInput} onChangeText={setBudgetText} help={t("debts.budgetHelp", { amount: money(minimums) })} />
         <Chips
           items={[
             { value: "avalanche", label: t("debts.avalanche") },

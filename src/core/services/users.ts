@@ -67,6 +67,14 @@ export async function updateSettings(db: Firestore, uid: string, patch: Partial<
   await updateDoc(doc(db, paths.user(uid)), { ...patch, updatedAt: serverTimestamp() });
 }
 
+/** Listas guardadas en el perfil (se ven en todos tus dispositivos). */
+type ProfileLists = Pick<UserProfile, "trips" | "rules" | "templates">;
+
+export async function updateProfileList<K extends keyof ProfileLists>(db: Firestore, uid: string, field: K, list: NonNullable<ProfileLists[K]>): Promise<void> {
+  // Firestore no acepta `undefined`: el viaje JSON quita los campos vacíos.
+  await updateDoc(doc(db, paths.user(uid)), { [field]: JSON.parse(JSON.stringify(list)), updatedAt: serverTimestamp() });
+}
+
 /** Guarda la configuración del panel. Firestore no acepta `undefined`, así que se limpia antes. */
 export async function updateDashboard(db: Firestore, uid: string, widgets: DashboardWidget[]): Promise<void> {
   const clean = JSON.parse(JSON.stringify(widgets)) as DashboardWidget[];

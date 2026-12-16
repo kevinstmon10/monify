@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Text, View, type ColorValue } from "react-native";
 import Svg, { Circle, G, Line, Path, Polyline, Rect, Text as SvgText } from "react-native-svg";
+import { usePref } from "./prefs";
 import { colors } from "./theme";
 
 /** Montos cortos para ejes: 12.5k, 1.2M. Recibe centavos. */
@@ -15,7 +16,7 @@ function useWidth(): [number, (e: { nativeEvent: { layout: { width: number } } }
 
 export interface Series {
   name: string;
-  color: string;
+  color: ColorValue;
   values: number[];
   dashed?: boolean;
 }
@@ -47,13 +48,14 @@ function yScale(all: number[], h: number) {
 
 function Axis({ w, y, max, min, locale }: { w: number; y: (v: number) => number; max: number; min: number; locale: string }) {
   const ticks = min < 0 ? [max, 0, min] : [max, max / 2, 0];
+  const hidden = usePref("hidden");
   return (
     <G>
       {ticks.map((v, i) => (
         <G key={i}>
           <Line x1={PAD.left} x2={w - PAD.right} y1={y(v)} y2={y(v)} stroke={colors.border} strokeWidth={1} />
-          <SvgText x={PAD.left - 6} y={y(v) + 4} fontSize={10} fill={colors.faint} textAnchor="end">
-            {compact(v, locale)}
+          <SvgText x={PAD.left - 6} y={y(v) + 4} fontSize={11} fill={colors.faint} textAnchor="end">
+            {hidden && v !== 0 ? "•••" : compact(v, locale)}
           </SvgText>
         </G>
       ))}
@@ -68,7 +70,7 @@ function XLabels({ labels, x, h }: { labels: string[]; x: (i: number) => number;
     <G>
       {labels.map((l, i) =>
         i % every === 0 || i === labels.length - 1 ? (
-          <SvgText key={i} x={x(i)} y={h - 6} fontSize={10} fill={colors.faint} textAnchor="middle">
+          <SvgText key={i} x={x(i)} y={h - 6} fontSize={11} fill={colors.faint} textAnchor="middle">
             {l}
           </SvgText>
         ) : null,
@@ -139,7 +141,7 @@ export interface Slice {
   key: string;
   label: string;
   value: number;
-  color: string;
+  color: ColorValue;
 }
 
 const PALETTE = ["#257DE0", "#F47230", "#00B894", "#F2A600", "#EE7FAC", "#008A17", "#6A4CE2", "#EC4647", "#64748B"];
@@ -188,7 +190,7 @@ export function Donut({ slices, money, centerLabel, size = 180 }: { slices: Slic
 }
 
 /** Barras horizontales con valor (ranking). `compare` dibuja una barra gris de referencia. */
-export function HBars({ items, money }: { items: { key: string; label: string; value: number; color: string; compare?: number; note?: string }[]; money: (m: number) => string }) {
+export function HBars({ items, money }: { items: { key: string; label: string; value: number; color: ColorValue; compare?: number; note?: string }[]; money: (m: number) => string }) {
   const max = Math.max(1, ...items.flatMap((i) => [Math.abs(i.value), Math.abs(i.compare ?? 0)]));
   return (
     <View style={{ gap: 12 }}>

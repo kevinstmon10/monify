@@ -17,11 +17,9 @@ export function numberLocale(lang: string, currency: CurrencyCode): string {
 }
 
 function separators(numLocale: string): { group: string; decimal: string } {
-  const parts = new Intl.NumberFormat(numLocale).formatToParts(12345.6);
-  return {
-    group: parts.find((p) => p.type === "group")?.value ?? ",",
-    decimal: parts.find((p) => p.type === "decimal")?.value ?? ".",
-  };
+  // Sin formatToParts: Hermes (la app de iPhone) no lo tiene. "12,345.6" -> grupo "," y decimal ".".
+  const text = new Intl.NumberFormat(numLocale).format(12345.6);
+  return { group: text.replace(/\d/g, "").slice(0, -1), decimal: text.charAt(text.length - 2) };
 }
 
 /**
@@ -37,12 +35,32 @@ export function toMinorUnits(value: number | string, numLocale?: string): number
     let s = value.trim().replace(/[\s$]/g, "");
     if (numLocale) {
       const { group, decimal } = separators(numLocale);
-      s = s.split(group).join("").replace(decimal, ".");
+      if (group) s = s.split(group).join("");
+      s = s.replace(decimal, ".");
     } else s = s.replace(",", ".");
     n = s === "" ? NaN : Number(s);
   }
   if (!Number.isFinite(n)) throw new Error(`Monto inválido: ${value}`);
   return Math.round(n * 100);
+}
+
+/**
+ * Da formato a un monto mientras se escribe: "1000" -> "1,000", "1234567.5" -> "1,234,567.5" (es-MX).
+ * Deja escribir el decimal (máximo 2) y un "-" inicial. Un separador de miles tecleado al final se
+ * toma como decimal: el teclado del iPhone puede mostrar "," aunque el formato use ".".
+ */
+export function formatAmountTyping(text: string, numLocale: string): string {
+  const { group, decimal } = separators(numLocale);
+  let s = text.replace(/[\s$]/g, "");
+  if (group && group !== decimal && s.endsWith(group)) s = s.slice(0, -1) + decimal;
+  if (group && group.trim()) s = s.split(group).join("");
+  const neg = s.startsWith("-");
+  const at = s.indexOf(decimal);
+  let int = (at < 0 ? s : s.slice(0, at)).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  const frac = at < 0 ? null : s.slice(at + 1).replace(/\D/g, "").slice(0, 2);
+  if (!int && frac !== null) int = "0";
+  const grouped = group ? int.replace(/\B(?=(\d{3})+(?!\d))/g, group) : int;
+  return (neg ? "-" : "") + grouped + (frac !== null ? decimal + frac : "");
 }
 
 /** Centavos -> texto para un campo de entrada (sin separador de miles): 120075 -> "1200.75" en es-MX. */
@@ -161,10 +179,17 @@ export function budgetProgress(
   month: Millis,
   categoryIds: Set<string> = new Set([budget.categoryId]),
 ) {
-  const spent = txs
-    .filter((t) => t.type === "expense" && !!t.categoryId && categoryIds.has(t.categoryId) && isInMonth(t.date, month))
-    .reduce((s, t) => s + t.amount, 0);
-  const ratio = budget.amount > 0 ? spent / budget.amount : 0;
+  const spentIn = (m: Millis) =>
+    txs.filter((t) => t.type === "expense" && !!t.categoryId && categoryIds.has(t.categoryId) && isInMonth(t.date, m)).reduce((s, t) => s + t.amount, 0);
+  const spent = spentIn(month);
+  // Acumulable: lo que sobró (o se pasó) en los meses anteriores desde que existe, hasta 12 meses.
+  let carry = 0;
+  if (budget.rollover) {
+    const first = startOfMonth(budget.createdAt);
+    for (let k = 1, m = addMonths(startOfMonth(month), -1, 1); k <= 12 && m >= first; k++, m = addMonths(m, -1, 1)) carry += budget.amount - spentIn(m);
+  }
+  const limit = Math.max(0, budget.amount + carry);
+  const ratio = limit > 0 ? spent / limit : spent > 0 ? 2 : 0;
   const status: BudgetStatus = ratio > 1 ? "over" : ratio >= 0.8 ? "warning" : "ok";
-  return { spent, remaining: budget.amount - spent, ratio, status };
+  return { spent, remaining: limit - spent, ratio, status, carry, limit };
 }

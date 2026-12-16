@@ -11,8 +11,13 @@ const config: ExpoConfig = {
   version: "1.0.0",
   orientation: "portrait",
   icon: "./assets/icon.png",
-  userInterfaceStyle: "light",
-  ios: { bundleIdentifier: "com.kevinmontoya.monify", supportsTablet: false },
+  userInterfaceStyle: "automatic",
+  ios: {
+    bundleIdentifier: "com.kevinmontoya.monify",
+    supportsTablet: false,
+    // Compartido con el widget y el reloj (solo el resumen ya formateado, ver modules/app-shortcuts).
+    entitlements: { "com.apple.security.application-groups": ["group.com.kevinmontoya.monify"] },
+  },
   plugins: [
     "expo-router",
     ["@react-native-google-signin/google-signin", { iosUrlScheme }],
@@ -29,6 +34,10 @@ const config: ExpoConfig = {
     "expo-sharing",
     // Solo notificaciones locales: sin el permiso de push, que el Apple ID gratuito no permite firmar.
     "./plugins/without-push",
+    // Acciones para Siri y la app Atajos (App Intents).
+    "./plugins/shortcuts",
+    // Widgets (targets/widget) y app del Apple Watch (targets/watch).
+    "@bacons/apple-targets",
   ],
 };
 

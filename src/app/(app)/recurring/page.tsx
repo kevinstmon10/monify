@@ -15,11 +15,13 @@ import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { DEFAULT_ACCOUNT_ID } from "@core/defaults";
 import { recurringRepo } from "@core/services/finance";
 import type { Frequency, RecurringRule } from "@core/types/finance";
 import { addMonths, fromDateInput, toDateInput } from "@core/utils/dates";
+import { amountInput } from "@core/utils/money";
+import { detectSubscriptions, type Subscription } from "@core/utils/subscriptions";
 import { CategoryAvatar } from "@/components/ui/CategoryAvatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -43,7 +45,9 @@ const FREQUENCIES: Frequency[] = ["weekly", "monthly", "yearly"];
 
 export default function RecurringPage() {
   const { t, locale } = usePreferences();
-  const { uid, recurring, accounts, accountById, categoryById, money, numLocale } = useFinance();
+  const { uid, recurring, accounts, accountById, categoryById, money, numLocale, transactions } = useFinance();
+  // Cargos mensuales del historial que todavía no son recurrentes (o que subieron de precio).
+  const subs = useMemo(() => detectSubscriptions(transactions, recurring).filter((s) => !s.tracked || s.increased), [transactions, recurring]);
   const dateFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
 
   const [open, setOpen] = useState(false);
@@ -60,13 +64,24 @@ export default function RecurringPage() {
     r.note ||
     (r.type === "transfer" ? t("type.transfer") : (categoryById.get(r.categoryId ?? "")?.name ?? t(`type.${r.type}`)));
 
+  const defaultAccount = () => accounts.find((a) => a.id === DEFAULT_ACCOUNT_ID && !a.archived)?.id ?? accounts.find((a) => !a.archived && !a.sharedId)?.id ?? "";
   function openNew() {
-    const acc = accounts.find((a) => a.id === DEFAULT_ACCOUNT_ID && !a.archived)?.id ?? accounts.find((a) => !a.archived && !a.sharedId)?.id ?? "";
+    const acc = defaultAccount();
     setEditing(null);
     setDraft(emptyDraft(acc));
     setFrequency("monthly");
     setNextRun(toDateInput(addMonths(Date.now(), 1)));
     setOpen(true);
+  }
+  function openFromSubscription(s: Subscription) {
+    openNew();
+    setDraft({
+      ...emptyDraft(accounts.some((a) => a.id === s.accountId && !a.archived && !a.sharedId) ? s.accountId : defaultAccount()),
+      amount: amountInput(s.amount, numLocale),
+      note: s.note,
+      categoryId: s.categoryId && categoryById.get(s.categoryId)?.kind === "expense" ? s.categoryId : "",
+    });
+    setNextRun(toDateInput(s.nextDate));
   }
   function openEdit(r: RecurringRule) {
     setEditing(r);
@@ -92,6 +107,8 @@ export default function RecurringPage() {
           toAccountId: data.toAccountId ?? null,
           categoryId: data.categoryId ?? null,
           note: data.note ?? null,
+          // La web no edita la moneda: si cambió el monto, el original en otra moneda ya no aplica.
+          ...(editing.original && minor !== editing.amount ? { original: null } : {}),
         });
       } else {
         await recurringRepo.create(firestore(), uid, { ...data, active: true });
@@ -180,6 +197,44 @@ export default function RecurringPage() {
           </List>
         )}
       </Card>
+
+      {subs.length > 0 && (
+        <Card sx={{ mt: 3 }}>
+          <Box sx={{ px: 3, pt: 2.5, pb: 1 }}>
+            <Typography variant="h6">{t("subs.title")}</Typography>
+            <Typography variant="body2" color="text.secondary">
+              {t("subs.desc")}
+            </Typography>
+          </Box>
+          <List disablePadding>
+            {subs.map((s, i) => (
+              <Fragment key={s.key}>
+                {i > 0 && <Divider component="li" sx={{ mx: 3 }} />}
+                <ListItem disablePadding>
+                  <ListItemButton disabled={s.tracked} onClick={() => openFromSubscription(s)} sx={{ px: 3, py: 1.5, gap: 2 }}>
+                    <CategoryAvatar category={categoryById.get(s.categoryId ?? "")} />
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography noWrap sx={{ fontWeight: 500 }}>
+                        {s.note}
+                      </Typography>
+                      <Typography variant="body2" color={s.increased ? "error.main" : "text.secondary"} noWrap>
+                        {[
+                          s.increased ? t("subs.increased", { prev: money(s.previousAmount) }) : null,
+                          t("subs.next", { date: dateFmt.format(s.nextDate), n: s.count }),
+                          s.tracked ? t("subs.tracked") : t("subs.track"),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Typography>
+                    </Box>
+                    <Typography sx={{ fontWeight: 500, whiteSpace: "nowrap", color: s.increased ? "error.main" : "text.primary" }}>{money(s.amount)}</Typography>
+                  </ListItemButton>
+                </ListItem>
+              </Fragment>
+            ))}
+          </List>
+        </Card>
+      )}
 
       <FormDialog
         open={open}

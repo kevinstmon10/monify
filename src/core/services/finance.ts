@@ -1,4 +1,4 @@
-import { collection, deleteField, doc, getDoc, orderBy, runTransaction, Timestamp, writeBatch, type Firestore } from "firebase/firestore";
+import { collection, deleteField, doc, getDoc, orderBy, runTransaction, Timestamp, updateDoc, writeBatch, type Firestore } from "firebase/firestore";
 import { DEFAULT_ACCOUNT_ID, DEFAULT_CATEGORIES, DEFAULT_SUBCATEGORIES, DEFAULTS_VERSION } from "../defaults";
 import type {
   Account,
@@ -12,7 +12,7 @@ import type {
   Transaction,
 } from "../types/finance";
 import type { SavingsPlan } from "../utils/savings";
-import { anchorDay, dueOccurrences, occurrenceId } from "../utils/recurrence";
+import { anchorDay, dueOccurrences, installmentNote, occurrenceId } from "../utils/recurrence";
 import { makeConverter } from "./converters";
 import { paths } from "./paths";
 import { createRepository } from "./repository";
@@ -122,11 +122,19 @@ export async function runRecurring(
   const txConv = makeConverter<Transaction>();
   let created = 0;
   for (const rule of rules) {
-    const { dates, nextRun } = dueOccurrences(rule, now);
-    if (!dates.length) continue;
+    const due = dueOccurrences(rule, now);
+    // Compras a meses: no pasar de la última mensualidad.
+    const left = rule.installments ? Math.max(0, rule.installments.total - rule.installments.paid) : Infinity;
+    const dates = due.dates.slice(0, left);
+    const nextRun = dates.length < due.dates.length ? dates.length ? due.dates[dates.length] : rule.nextRun : due.nextRun;
+    if (!dates.length) {
+      if (left === 0 && rule.active) await updateDoc(doc(db, paths.recurring(uid), rule.id), { active: false, updatedAt: new Date(now) });
+      continue;
+    }
     const batch = writeBatch(db);
-    for (const date of dates) {
+    for (const [i, date] of dates.entries()) {
       const id = occurrenceId(rule.id, date);
+      const k = rule.installments ? rule.installments.paid + i + 1 : 0;
       batch.set(
         doc(db, paths.transactions(uid), id),
         txConv.toFirestore({
@@ -137,8 +145,9 @@ export async function runRecurring(
           accountId: rule.accountId,
           toAccountId: rule.type === "transfer" ? rule.toAccountId : undefined,
           categoryId: rule.type === "transfer" ? undefined : rule.categoryId,
-          note: rule.note,
+          note: k ? installmentNote(rule.note, k, rule.installments!.total) : rule.note,
           recurringId: rule.id,
+          ...(rule.original && !rule.installments ? { original: rule.original } : {}),
           date,
           createdAt: now,
           updatedAt: now,
@@ -146,7 +155,13 @@ export async function runRecurring(
       );
     }
     // Fija el ancla antes de avanzar: si no, se perdería al pasar por un mes corto.
-    batch.update(doc(db, paths.recurring(uid), rule.id), { nextRun: new Date(nextRun), anchorDay: anchorDay(rule), updatedAt: new Date(now) });
+    const paid = rule.installments ? rule.installments.paid + dates.length : undefined;
+    batch.update(doc(db, paths.recurring(uid), rule.id), {
+      nextRun: new Date(nextRun),
+      anchorDay: anchorDay(rule),
+      updatedAt: new Date(now),
+      ...(rule.installments ? { installments: { total: rule.installments.total, paid }, active: paid! < rule.installments.total } : {}),
+    });
     await batch.commit();
     created += dates.length;
   }

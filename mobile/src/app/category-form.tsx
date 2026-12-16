@@ -6,7 +6,7 @@ import { categoriesRepo } from "@core/services/finance";
 import type { CategoryKind } from "@core/types/finance";
 import { useFinance } from "../finance";
 import { db } from "../lib/firebase";
-import { colors } from "../theme";
+import { colors, lines } from "../theme";
 import { Button, CatIcon, Chips, confirm, Field, Help, Icon, Label, Screen, SelectField, showSaveError } from "../ui";
 
 /** Nueva / editar categoría o subcategoría (icono y color como en la web). */
@@ -109,7 +109,7 @@ export default function CategoryForm() {
               accessibilityState={{ selected: c === color }}
               accessibilityLabel={c}
               onPress={() => setColor(c)}
-              style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c, alignItems: "center", justifyContent: "center", borderWidth: c === color ? 3 : 0, borderColor: colors.text }}
+              style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c, alignItems: "center", justifyContent: "center", borderWidth: c === color ? 3 : 0, borderColor: lines.strong }}
             >
               {c === color && <Icon name="check" color="#fff" size={20} />}
             </Pressable>

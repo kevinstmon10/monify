@@ -9,7 +9,8 @@ import { useFinance } from "../../../finance";
 import { db } from "../../../lib/firebase";
 import { ACCOUNT_ICON } from "../../../rows";
 import { colors } from "../../../theme";
-import { actionSheet, Big, Button, Card, CatIcon, confirm, Empty, HeaderButton, ListCard, Muted, Progress, Row, Screen, showSaveError, Title } from "../../../ui";
+import { accountBrand } from "@core/brands";
+import { actionSheet, Big, BrandIcon, Button, Card, CatIcon, confirm, Empty, HeaderButton, ListCard, Muted, Progress, Row, Screen, showSaveError, Title } from "../../../ui";
 
 
 export default function Accounts() {
@@ -60,7 +61,13 @@ export default function Accounts() {
         last={i === list.length - 1}
         dim={a.archived}
         onPress={() => (a.sharedId ? router.push({ pathname: "/shared-manage", params: { id: a.sharedId } }) : menu(a))}
-        left={<CatIcon icon={a.sharedId ? "group" : ACCOUNT_ICON[a.type]} color={a.sharedId ? colors.transfer : colors.primary} />}
+        left={
+          !a.sharedId && accountBrand(a) ? (
+            <BrandIcon brand={accountBrand(a)!} />
+          ) : (
+            <CatIcon icon={a.sharedId ? "group" : ACCOUNT_ICON[a.type]} color={a.sharedId ? colors.transfer : colors.primary} />
+          )
+        }
         title={a.name}
         subtitle={
           <View style={{ gap: 4 }}>

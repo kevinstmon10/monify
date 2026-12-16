@@ -78,7 +78,7 @@ export function NotificationBell() {
         const name = categoryById.get(a.budget.categoryId)?.name ?? "";
         return {
           title: a.ratio > 1 ? t("notify.budgetOverTitle", { name }) : t("notify.budgetTitle", { name, pct: Math.round(a.ratio * 100) }),
-          body: t("notify.budgetBody", { spent: money(a.spent), limit: money(a.budget.amount) }),
+          body: t("notify.budgetBody", { spent: money(a.spent), limit: money(a.limit) }),
           href: "/budgets",
           Icon: DonutSmallRounded,
           color: a.ratio > 1 ? "error.main" : "warning.main",
