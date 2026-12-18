@@ -1,6 +1,7 @@
 import { router, Stack } from "expo-router";
 import { useMemo } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "../../../hiddenText";
 import { findBrand, SUBSCRIPTIONS } from "@core/brands";
 import { detectSubscriptions } from "@core/utils/subscriptions";
 import { useFinance } from "../../../finance";

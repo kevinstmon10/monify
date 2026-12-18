@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { Alert, KeyboardAvoidingView, View } from "react-native";
+import { Alert, Keyboard, KeyboardAvoidingView, View } from "react-native";
 import { DEFAULT_ACCOUNT_ID } from "@core/defaults";
 import { deleteReceipt, deleteTransaction, getReceipt, recurringRepo, saveReceipt, transactionsRepo } from "@core/services/finance";
 import { sharedTxRepo } from "@core/services/shared";
@@ -22,11 +22,27 @@ import { db } from "../lib/firebase";
 import { useRates } from "../fx";
 import { ReceiptField, type ReceiptChange } from "../receipt";
 import { CurrencyRow, InstallmentsRow, parseRate, rateLabel, SplitEditor, type SplitDraft } from "../txExtras";
+import { SuccessCheck } from "../motion";
+import { ListSkeleton } from "../skeleton";
 import { AmountField, Button, Chips, confirm, DateField, Field, Muted, Screen, SelectField, showSaveError, SwitchRow } from "../ui";
 
 /** "18.25" a partir de `rate` (1 principal = rate extranjera): cuántas unidades principales vale 1 extranjera. */
 /** Nuevo / editar movimiento (port de TransactionDialogProvider de la web). */
+/** El formulario toma sus valores iniciales una vez: espera a que carguen cuentas y movimientos (al abrirse desde un enlace o Atajo con la app cerrada). */
 export default function TxForm() {
+  const { loading, t } = useFinance();
+  if (!loading) return <TxFormLoaded />;
+  return (
+    <>
+      <Stack.Screen options={{ title: t("tx.new") }} />
+      <Screen>
+        <ListSkeleton label={t("common.loading")} />
+      </Screen>
+    </>
+  );
+}
+
+function TxFormLoaded() {
   // amount/note/scan llegan desde los Atajos de iOS (monify://tx?type=expense&amount=12.5&note=Café&scan=1).
   // dup: duplicar ese movimiento (con fecha de hoy). tpl: llenar con esa plantilla.
   const params = useLocalSearchParams<{ id?: string; type?: TransactionType; accountId?: string; amount?: string; note?: string; toAccountId?: string; scan?: string; dup?: string; tpl?: string }>();
@@ -77,6 +93,7 @@ export default function TxForm() {
   const model = useMemo(() => (draft.type === "transfer" ? null : trainCategoryModel(transactions, draft.type)), [transactions, draft.type]);
   const [errors, setErrors] = useState<MovementErrors>({});
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [formError, setFormError] = useState("");
   const [receipt, setReceipt] = useState<ReceiptChange>({ kind: "keep" });
   const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -124,6 +141,23 @@ export default function TxForm() {
     return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => categoryById.get(id)).filter((c) => !!c);
   }, [transactions, draft.type, categoryById]);
   const accOptions = usable.map((a) => accountOption(a, a.sharedId ? t("shared.badge") : undefined));
+  // Retiro: una transferencia de una cuenta a efectivo; se guarda igual que cualquier transferencia.
+  const isCash = (id?: string) => accountById.get(id ?? "")?.type === "cash";
+  const cashIds = usable.filter((a) => a.type === "cash").map((a) => a.id);
+  const [withdraw, setWithdraw] = useState(() => !!editing && editing.type === "transfer" && isCash(editing.toAccountId ?? undefined) && !isCash(editing.accountId));
+  const pickType = (v: TransactionType | "withdraw") => {
+    if (v !== "withdraw") {
+      setWithdraw(false);
+      return set({ type: v, categoryId: "" });
+    }
+    setWithdraw(true);
+    set({
+      type: "transfer",
+      categoryId: "",
+      toAccountId: isCash(draft.toAccountId) ? draft.toAccountId : (cashIds[0] ?? ""),
+      accountId: isCash(draft.accountId) ? (usable.find((a) => a.type !== "cash")?.id ?? draft.accountId) : draft.accountId,
+    });
+  };
 
   /**
    * Propone llenar lo que siga vacío con lo leído del ticket (la categoría sale del historial)
@@ -268,7 +302,9 @@ export default function TxForm() {
       }
       if (receipt.kind === "new") await saveReceipt(db, uid, txId, receipt.dataUrl, sharedId);
       else if (receipt.kind === "remove" && editing?.hasReceipt && txId === editing.id) await deleteReceipt(db, uid, txId, sharedId);
-      router.back();
+      // Palomita de confirmación; al terminar se cierra el formulario.
+      Keyboard.dismiss();
+      setSaved(true);
     } catch (e) {
       showSaveError(e, t);
     } finally {
@@ -318,9 +354,9 @@ export default function TxForm() {
       <Stack.Screen options={{ title: editing ? t("tx.edit") : t("tx.new") }} />
       <Screen>
         <Chips
-          items={(["expense", "income", "transfer"] as const).map((v) => ({ value: v, label: t(`type.${v}`) }))}
-          value={draft.type}
-          onChange={(type) => set({ type, categoryId: "" })}
+          items={(["expense", "income", "transfer", "withdraw"] as const).map((v) => ({ value: v, label: t(`type.${v}`) }))}
+          value={withdraw ? "withdraw" : draft.type}
+          onChange={pickType}
         />
         {!editing && !!profile?.templates?.length && (
           <Chips
@@ -348,8 +384,19 @@ export default function TxForm() {
           missing={cur !== base && !fx.loading && !fetched && rateEdit === null}
         />
         <SelectField label={draft.type === "transfer" ? t("tx.fromAccount") : t("tx.account")} value={draft.accountId} onChange={(accountId) => set({ accountId })} options={accOptions} error={errors.accountId} />
-        {draft.type === "transfer" ? (
-          <SelectField label={t("tx.toAccount")} value={draft.toAccountId} onChange={(toAccountId) => set({ toAccountId })} options={accOptions.filter((a) => a.value !== draft.accountId)} error={errors.toAccountId} />
+        {withdraw && cashIds.length === 0 ? (
+          <View style={{ gap: 8 }}>
+            <Muted style={errors.toAccountId ? { color: colors.expense } : undefined}>{t("tx.noCash")}</Muted>
+            <Button kind="secondary" icon="add" label={t("accounts.new")} onPress={() => router.push("/account-form")} />
+          </View>
+        ) : draft.type === "transfer" ? (
+          <SelectField
+            label={withdraw ? t("tx.toCash") : t("tx.toAccount")}
+            value={draft.toAccountId}
+            onChange={(toAccountId) => set({ toAccountId })}
+            options={accOptions.filter((a) => a.value !== draft.accountId && (!withdraw || isCash(a.value)))}
+            error={errors.toAccountId}
+          />
         ) : (
           <>
             <SelectField label={t("tx.category")} value={draft.categoryId} onChange={pickCategory} options={catOptions} noneLabel={t("common.noCategory")} searchable />
@@ -413,6 +460,7 @@ export default function TxForm() {
         </View>
         {editing && <Button kind="danger" icon="delete-outline" label={t("common.delete")} onPress={remove} />}
       </Screen>
+      {saved && <SuccessCheck onDone={() => router.back()} />}
     </KeyboardAvoidingView>
   );
 }

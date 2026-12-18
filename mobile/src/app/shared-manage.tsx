@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Text } from "react-native";
+import { KeyboardAvoidingView } from "react-native";
+import { Text } from "../hiddenText";
 import { cancelInvite, deleteSharedAccount, inviteToShared, normalizeEmail, removeMember, updateSharedAccount } from "@core/services/shared";
 import { accountBalances, amountInput, toMinorUnits } from "@core/utils/money";
 import { useFinance } from "../finance";

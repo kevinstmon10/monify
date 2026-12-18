@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "../../../hiddenText";
 import { deductibleSummary } from "@core/utils/deductibles";
 import { useFinance } from "../../../finance";
 import { TxRow } from "../../../rows";

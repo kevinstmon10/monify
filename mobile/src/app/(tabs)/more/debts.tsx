@@ -1,6 +1,7 @@
 import { router, Stack } from "expo-router";
 import { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Text, View } from "react-native";
+import { KeyboardAvoidingView, View } from "react-native";
+import { Text } from "../../../hiddenText";
 import { addMonths, startOfMonth } from "@core/utils/dates";
 import { debtPlan, debtsFromAccounts, nextPayment, type DebtStrategy } from "@core/utils/debts";
 import { accountBalances, amountInput, toMinorUnits } from "@core/utils/money";

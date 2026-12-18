@@ -1,6 +1,7 @@
 import { router, Stack } from "expo-router";
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../../../hiddenText";
 import { paymentCalendar, type PaymentEvent } from "@core/utils/calendar";
 import { addMonths, startOfDay } from "@core/utils/dates";
 import { accountBalances } from "@core/utils/money";

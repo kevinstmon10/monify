@@ -1,6 +1,7 @@
 import { router, Stack } from "expo-router";
 import { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Text } from "react-native";
+import { KeyboardAvoidingView } from "react-native";
+import { Text } from "../../../hiddenText";
 import { updateProfileList } from "@core/services/users";
 import { flattenTree } from "@core/utils/categories";
 import { AccountLine } from "../../../rows";

@@ -1,6 +1,8 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useMemo } from "react";
-import { Text, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useEffect, useMemo, useState } from "react";
+import { View } from "react-native";
+import { Text } from "../../../hiddenText";
 import { savingsRepo } from "@core/services/finance";
 import type { SavingsRule } from "@core/types/finance";
 import { categoryWithChildren } from "@core/utils/categories";
@@ -10,6 +12,7 @@ import { db } from "../../../lib/firebase";
 import { TxRow } from "../../../rows";
 import { isEnded, Pill, STATUS_COLOR, useSavingsText } from "../../../savingsUi";
 import { colors } from "../../../theme";
+import { Confetti } from "../../../motion";
 import { Big, Card, Empty, HeaderButton, Icon, KV, ListCard, Muted, Progress, Screen, SectionHeader, showSaveError, SwitchRow } from "../../../ui";
 
 const HISTORY_ROWS = 10;
@@ -21,6 +24,20 @@ export default function SavingsDetail() {
   const text = useSavingsText();
   const r = savings.find((x) => x.id === id);
   const history = useMemo(() => transactions.filter((x) => x.savingsRuleId === id).sort((a, b) => b.date - a.date), [transactions, id]);
+  // Confeti la primera vez que se ve la meta cumplida (se recuerda en el teléfono).
+  const reached = !!r?.goal && r.totalSaved >= r.goal;
+  const [party, setParty] = useState(false);
+  useEffect(() => {
+    if (!reached || !id) return;
+    const k = `monify.goalParty.${id}`;
+    AsyncStorage.getItem(k)
+      .then((v) => {
+        if (v) return;
+        setParty(true);
+        return AsyncStorage.setItem(k, "1");
+      })
+      .catch(() => {});
+  }, [reached, id]);
 
   if (!r) return <Screen><Empty icon="savings" title={t("savings.emptyTitle")} /></Screen>;
 
@@ -120,6 +137,7 @@ export default function SavingsDetail() {
           )}
         </View>
       </Screen>
+      <Confetti run={party} />
     </>
   );
 }

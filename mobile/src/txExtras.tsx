@@ -1,4 +1,5 @@
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
+import { Text } from "./hiddenText";
 import { CURRENCIES } from "@core/defaults";
 import type { CurrencyCode } from "@core/types/finance";
 import { formatAmountTyping } from "@core/utils/money";

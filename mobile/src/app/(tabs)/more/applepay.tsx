@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
-import { Linking, Text, View } from "react-native";
+import { Linking, View } from "react-native";
+import { Text } from "../../../hiddenText";
 import type { MessageKey } from "@core/i18n";
 import { useFinance } from "../../../finance";
 import { colors } from "../../../theme";

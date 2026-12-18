@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Text, TextInput } from "react-native";
+import { KeyboardAvoidingView, TextInput } from "react-native";
+import { Text } from "../../../hiddenText";
 import { answerQuestion, parseQuestion } from "@core/utils/ask";
 import { categoryWithChildren } from "@core/utils/categories";
 import { useFinance } from "../../../finance";

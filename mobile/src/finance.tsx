@@ -1,3 +1,4 @@
+import { hiddenMoney } from "./hiddenText";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { GoogleSignin, isSuccessResponse } from "@react-native-google-signin/google-signin";
 import { GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signOut, type User } from "firebase/auth";
@@ -90,7 +91,7 @@ export interface FinanceData {
   me: { uid: string; name: string; email: string };
   /** Sin conexión: se ven los últimos datos guardados en el teléfono. */
   offline: boolean;
-  /** Modo discreto: `money` devuelve "•••••" en lugar del monto. */
+  /** Modo discreto: `money` devuelve "•••••" marcado; en pantalla se ve un monto difuminado (ver hiddenText). */
   hidden: boolean;
 }
 
@@ -279,7 +280,7 @@ export function FinanceProvider({ user, children }: { user: User; children: Reac
   }, [savingsTick, uid, savings.ready, savings.items, transactions.ready, transactions.items, categories.ready, categories.items, currency, t]);
 
   const hidden = usePref("hidden") === true;
-  const money = useCallback((minor: number) => (hidden ? "•••••" : formatMoney(minor, currency, locale)), [currency, locale, hidden]);
+  const money = useCallback((minor: number) => (hidden ? hiddenMoney : formatMoney(minor, currency, locale)), [currency, locale, hidden]);
 
   const value = useMemo<FinanceData>(() => {
     const cats = categories.items.map((c) => localizeCategory(c, locale)).sort((a, b) => a.name.localeCompare(b.name, locale));
@@ -304,7 +305,8 @@ export function FinanceProvider({ user, children }: { user: User; children: Reac
       savings: [...savings.items].sort((a, b) => a.createdAt - b.createdAt),
       accountById: new Map(accs.map((a) => [a.id, a])),
       categoryById: new Map(cats.map((c) => [c.id, c])),
-      loading: !transactions.ready && !transactions.cached,
+      // Cuentas y movimientos llegan por separado; los formularios toman de ambos sus valores iniciales.
+      loading: (!transactions.ready && !transactions.cached) || (!accounts.ready && !accounts.cached),
       error: transactions.error,
       money,
       numLocale: numberLocale(locale, currency),
@@ -314,7 +316,7 @@ export function FinanceProvider({ user, children }: { user: User; children: Reac
       offline: transactions.cached,
       hidden,
     };
-  }, [uid, profile, locale, t, currency, accounts.items, categories.items, transactions, budgets.items, recurring.items, savings.items, money, shared.items, sharedTxs, invites.items, user, email, hidden]);
+  }, [uid, profile, locale, t, currency, accounts.items, accounts.ready, accounts.cached, categories.items, transactions, budgets.items, recurring.items, savings.items, money, shared.items, sharedTxs, invites.items, user, email, hidden]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,20 +1,37 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, SectionList, Text, View } from "react-native";
+import { Animated, Pressable, RefreshControl, SectionList, View } from "react-native";
+import { Text } from "../../../hiddenText";
 import type { TransactionType } from "@core/types/finance";
 import { flattenTree } from "@core/utils/categories";
 import { addMonths, endOfMonth, startOfDay, startOfMonth } from "@core/utils/dates";
 import { allTags, filterTransactions, type TransactionFilter } from "@core/utils/filters";
 import { summarize } from "@core/utils/money";
 import { shareTransactionsCsv } from "../../../export";
+import { RowsSkeleton } from "../../../skeleton";
 import { useFinance } from "../../../finance";
 import { TxRow, accountOption } from "../../../rows";
+import { Appear, CountUp, MotionKey, SlideFrom, SwipeRow, useHiddenFade, useScreenMotion } from "../../../motion";
+import { deleteTransaction } from "@core/services/finance";
+import { db } from "../../../lib/firebase";
 import { colors, signColor } from "../../../theme";
-import { Big, Button, cap, Card, Chips, Empty, HeaderButton, Icon, Muted, SelectField, Stat } from "../../../ui";
+import { Button, cap, confirm, showSaveError, Card, Chips, Empty, HeaderButton, Icon, Muted, SelectField, Stat } from "../../../ui";
 
 export default function Movements() {
   const { transactions, categories, categoryTree, categoryById, accounts, accountById, money, t, locale, loading } = useFinance();
   const params = useLocalSearchParams<{ accountId?: string; tag?: string }>();
+  const motion = useScreenMotion();
+  const fade = useHiddenFade();
+  const { uid } = useFinance();
+  function remove(tx: (typeof items)[number]) {
+    confirm(t("common.delete"), t("common.confirmDelete", { name: tx.note || t(`type.${tx.type}`) }), t("common.delete"), () => deleteTransaction(db, uid, tx).catch((e) => showSaveError(e, t)), t("common.cancel"));
+  }
+  // Dirección del último cambio de mes: la lista entra desde ese lado.
+  const [dir, setDir] = useState(0);
+  const step = (n: number) => {
+    setDir(n);
+    setMonth((m) => addMonths(m ?? startOfMonth(Date.now()), n));
+  };
   const [month, setMonth] = useState<number | null>(startOfMonth(Date.now()));
   const [type, setType] = useState<TransactionType | "">("");
   const [accountId, setAccountId] = useState("");
@@ -54,6 +71,8 @@ export default function Movements() {
   const tags = useMemo(() => allTags(transactions), [transactions]);
 
   const dayFmt = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" });
+  // Posición de cada movimiento en la lista: escalona la entrada de las primeras filas.
+  const order = new Map(items.map((x, i) => [x.id, i]));
   const sections = useMemo(() => {
     const out: { title: string; net: number; data: typeof items }[] = [];
     let key = -1;
@@ -82,10 +101,10 @@ export default function Movements() {
   const net = sum.income - sum.expense;
 
   const header = (
-    <View style={{ gap: 12, paddingBottom: 4 }}>
+    <Animated.View style={{ gap: 12, paddingBottom: 4, opacity: fade }}>
       <Card>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginHorizontal: -6 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t("common.previousMonth")} hitSlop={6} onPress={() => setMonth((m) => addMonths(m ?? startOfMonth(Date.now()), -1))} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("common.previousMonth")} hitSlop={6} onPress={() => step(-1)} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
             <Icon name="chevron-left" size={28} color={colors.primary} />
           </Pressable>
           <Pressable
@@ -96,7 +115,7 @@ export default function Movements() {
           >
             <Text style={{ fontSize: 17, fontWeight: "600", color: colors.text }}>{cap(monthLabel)}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={t("common.nextMonth")} hitSlop={6} onPress={() => setMonth((m) => addMonths(m ?? startOfMonth(Date.now()), 1))} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("common.nextMonth")} hitSlop={6} onPress={() => step(1)} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
             <Icon name="chevron-right" size={28} color={colors.primary} />
           </Pressable>
         </View>
@@ -104,7 +123,7 @@ export default function Movements() {
           <Muted>{t("movements.balance")}</Muted>
           <Muted style={{ fontSize: 13 }}>{t("filters.count", { n: items.length })}</Muted>
         </View>
-        <Big color={signColor(net)}>{money(net)}</Big>
+        <CountUp value={net} format={money} style={{ fontSize: 30, fontWeight: "700", letterSpacing: -0.5, color: signColor(net), fontVariant: ["tabular-nums"] }} />
         <View style={{ flexDirection: "row", gap: 12, marginTop: 4 }}>
           <Stat icon="south-west" label={t("dashboard.income")} value={money(sum.income)} color={colors.income} />
           <Stat icon="north-east" label={t("dashboard.expenses")} value={money(sum.expense)} color={colors.expense} />
@@ -174,7 +193,7 @@ export default function Movements() {
           {chips.length > 0 && <Button small kind="secondary" icon="filter-alt-off" label={t("filters.clear")} onPress={() => (setAccountId(""), setCategoryId(""), setTag(""))} />}
         </Card>
       )}
-    </View>
+    </Animated.View>
   );
 
   return (
@@ -194,7 +213,10 @@ export default function Movements() {
           headerSearchBarOptions: { placeholder: t("common.search"), onChangeText: (e) => setQuery(e.nativeEvent.text), hideWhenScrolling: true },
         }}
       />
+      <MotionKey.Provider value={motion.key}>
+      <SlideFrom.Provider value={dir}>
       <SectionList
+        refreshControl={<RefreshControl refreshing={motion.refreshing} onRefresh={motion.refresh} tintColor={colors.primary as string} />}
         style={{ backgroundColor: colors.bg }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
@@ -218,6 +240,8 @@ export default function Movements() {
           </View>
         )}
         renderItem={({ item, index, section }) => (
+          // Solo las primeras filas entran escalonadas; las que aparecen al desplazarse ya están puestas.
+          <Appear index={order.get(item.id) ?? 0} still={(order.get(item.id) ?? 99) > 12}>
           <View
             style={{
               backgroundColor: colors.card,
@@ -228,11 +252,18 @@ export default function Movements() {
               overflow: "hidden",
             }}
           >
-            <TxRow tx={item} showDate={false} last={index === section.data.length - 1} />
+            <Animated.View style={{ opacity: fade }}>
+            <SwipeRow onEdit={() => router.push({ pathname: "/tx", params: { id: item.id } })} onDelete={() => remove(item)} editLabel={t("common.edit")} deleteLabel={t("common.delete")}>
+              <TxRow tx={item} showDate={false} last={index === section.data.length - 1} />
+            </SwipeRow>
+            </Animated.View>
           </View>
+          </Appear>
         )}
-        ListEmptyComponent={loading ? <ActivityIndicator /> : <Empty icon="search-off" title={t("tx.noResults")} desc={t("tx.noResultsDesc")} />}
+        ListEmptyComponent={loading ? <RowsSkeleton label={t("common.loading")} /> : <Empty icon="search-off" title={t("tx.noResults")} desc={t("tx.noResultsDesc")} />}
       />
+      </SlideFrom.Provider>
+      </MotionKey.Provider>
     </>
   );
 }

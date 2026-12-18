@@ -5,11 +5,13 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useFinance } from "./finance";
 import { createContext, useContext, useState, type ComponentProps, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useColorScheme, View, type StyleProp, type TextInputProps, type ViewStyle, type ColorValue } from "react-native";
+import { ActionSheetIOS, Alert, Animated, RefreshControl, FlatList, Modal, Platform, Pressable, StyleSheet, Switch, TextInput, useColorScheme, View, type StyleProp, type TextInputProps, type ViewStyle, type ColorValue } from "react-native";
+import { Text } from "./hiddenText";
 import { iconSymbol } from "@core/defaults";
 import { normalizeText } from "@core/utils/filters";
 import { formatAmountTyping } from "@core/utils/money";
 import { colors, hex, lines } from "./theme";
+import { MotionKey, ScalePress, useFill, useHiddenFade, useScreenMotion, useShake } from "./motion";
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -65,18 +67,23 @@ export function BrandIcon({ brand, size = 40 }: { brand: Brand; size?: number })
 }
 
 /** Pantalla con scroll que respeta la barra superior translúcida de iOS. */
-export function Screen({ children, padded = true, scrollEnabled }: { children: ReactNode; padded?: boolean; scrollEnabled?: boolean }) {
+export function Screen({ children, padded = true, scrollEnabled, refreshable }: { children: ReactNode; padded?: boolean; scrollEnabled?: boolean; refreshable?: boolean }) {
+  const { key, refreshing, refresh } = useScreenMotion();
+  const fade = useHiddenFade();
   return (
-    <ScrollView
+    <MotionKey.Provider value={key}>
+    <Animated.ScrollView
+      refreshControl={refreshable ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary as string} /> : undefined}
       scrollEnabled={scrollEnabled}
-      style={{ flex: 1, backgroundColor: colors.bg }}
+      style={{ flex: 1, backgroundColor: colors.bg, opacity: fade }}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
       contentContainerStyle={[padded && { padding: 16 }, { gap: 12, paddingBottom: 48 }]}
     >
       {children}
-    </ScrollView>
+    </Animated.ScrollView>
+    </MotionKey.Provider>
   );
 }
 
@@ -88,9 +95,9 @@ export function Card({ children, style, onPress }: { children: ReactNode; style?
   const inner = <CardFill.Provider value={false}>{children}</CardFill.Provider>;
   if (onPress)
     return (
-      <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.card, fill, style, pressed && { opacity: 0.7 }]}>
+      <ScalePress accessibilityRole="button" onPress={onPress} style={[s.card, fill, style]}>
         {inner}
-      </Pressable>
+      </ScalePress>
     );
   return <View style={[s.card, fill, style]}>{inner}</View>;
 }
@@ -459,15 +466,18 @@ export function SwitchRow({ label, help, value, onChange }: { label: string; hel
   );
 }
 
-export function Progress({ ratio, color = colors.primary, height = 8 }: { ratio: number; color?: ColorValue; height?: number }) {
+/** `shake`: se sacude una vez al aparecer (presupuesto rebasado). */
+export function Progress({ ratio, color = colors.primary, height = 8, shake }: { ratio: number; color?: ColorValue; height?: number; shake?: boolean }) {
+  const fill = useFill(Math.max(0, Math.min(1, ratio)));
+  const x = useShake(!!shake);
   return (
-    <View
+    <Animated.View
       accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.max(0, Math.min(1, ratio)) * 100) }}
-      style={{ height, borderRadius: height / 2, backgroundColor: colors.soft, overflow: "hidden" }}
+      style={{ height, borderRadius: height / 2, backgroundColor: colors.soft, overflow: "hidden", transform: [{ translateX: x }] }}
     >
-      <View style={{ width: `${Math.max(0, Math.min(1, ratio)) * 100}%`, height, backgroundColor: color, borderRadius: height / 2 }} />
-    </View>
+      <Animated.View style={{ width: fill, height, backgroundColor: color, borderRadius: height / 2 }} />
+    </Animated.View>
   );
 }
 

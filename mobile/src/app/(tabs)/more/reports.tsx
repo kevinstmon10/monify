@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
+import { Text } from "../../../hiddenText";
 import { addMonths, startOfMonth } from "@core/utils/dates";
 import { budgetRule, type BudgetRuleMonth } from "@core/utils/budgetRule";
 import { monthEndProjection, monthReport, netWorthSeries, tagSummaries } from "@core/utils/reports";

@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { useMemo } from "react";
-import { Share, Text } from "react-native";
+import { Share } from "react-native";
+import { Text } from "../../../hiddenText";
 import { transactionsRepo } from "@core/services/finance";
 import { normalizeText } from "@core/utils/filters";
 import { useFinance } from "../../../finance";

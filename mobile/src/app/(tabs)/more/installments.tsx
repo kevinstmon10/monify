@@ -1,5 +1,5 @@
 import { router, Stack } from "expo-router";
-import { Text } from "react-native";
+import { Text } from "../../../hiddenText";
 import { AccountLine } from "../../../rows";
 import { useFinance } from "../../../finance";
 import { colors } from "../../../theme";

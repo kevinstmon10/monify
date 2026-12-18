@@ -1,5 +1,6 @@
 import { router, Stack } from "expo-router";
-import { Switch, Text, View } from "react-native";
+import { Switch, View } from "react-native";
+import { Text } from "../../../hiddenText";
 import { recurringRepo } from "@core/services/finance";
 import type { RecurringRule } from "@core/types/finance";
 import { useFinance } from "../../../finance";
@@ -8,7 +9,7 @@ import { txColor, txSign, AccountLine } from "../../../rows";
 import { colors } from "../../../theme";
 import { findBrand, SUBSCRIPTIONS } from "@core/brands";
 import { formatMoney } from "@core/utils/money";
-import { BrandIcon, Card, CatIcon, Empty, HeaderButton, ListCard, Row, Screen, showSaveError } from "../../../ui";
+import { BrandIcon, Card, CatIcon, Empty, ListCard, Row, Screen, showSaveError, HeaderButton } from "../../../ui";
 
 export default function Recurring() {
   const { uid, recurring, categoryById, accountById, money, t, locale } = useFinance();

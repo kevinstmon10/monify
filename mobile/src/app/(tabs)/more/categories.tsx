@@ -1,10 +1,10 @@
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Text } from "react-native";
+import { Text } from "../../../hiddenText";
 import type { CategoryKind } from "@core/types/finance";
 import { useFinance } from "../../../finance";
 import { colors } from "../../../theme";
-import { Card, CatIcon, Chips, Empty, HeaderButton, ListCard, Row, Screen } from "../../../ui";
+import { Card, CatIcon, Chips, Empty, ListCard, Row, Screen, HeaderButton } from "../../../ui";
 
 export default function Categories() {
   const { categoryTree, t } = useFinance();

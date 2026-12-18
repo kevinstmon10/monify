@@ -1,17 +1,20 @@
 import { router, Stack } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Animated, Pressable, View } from "react-native";
+import { Text } from "../../../hiddenText";
 import { accountsRepo } from "@core/services/finance";
 import type { Account } from "@core/types/finance";
 import { monthlyYield } from "@core/utils/cushion";
 import { isDebtAccount, nextPayment } from "@core/utils/debts";
 import { accountBalances, accountInUse } from "@core/utils/money";
+import { CardsSkeleton } from "../../../skeleton";
 import { useFinance } from "../../../finance";
+import { Appear, CardShine, CountUp, TiltPress, useFill } from "../../../motion";
 import { db } from "../../../lib/firebase";
 import { accountBrand } from "@core/brands";
 import { ACCOUNT_ICON } from "../../../rows";
 import { colors, hex, signColor } from "../../../theme";
-import { actionSheet, Big, BrandIcon, Button, Card, confirm, Empty, HeaderButton, Icon, type IconName, Muted, Screen, SectionHeader, showSaveError, Stat } from "../../../ui";
+import { actionSheet, BrandIcon, Button, Card, confirm, Empty, Icon, type IconName, Muted, Screen, SectionHeader, showSaveError, Stat, HeaderButton } from "../../../ui";
 
 const NETWORK_NAME = { visa: "Visa", mastercard: "Mastercard", amex: "American Express" } as const;
 
@@ -43,7 +46,7 @@ const CARD_BG: Record<Account["type"], string> = {
 
 
 export default function Accounts() {
-  const { uid, accounts, transactions, recurring, savings, sharedAccounts, money, t, locale } = useFinance();
+  const { uid, accounts, transactions, recurring, savings, sharedAccounts, money, t, locale, loading } = useFinance();
   const balances = useMemo(() => accountBalances(accounts, transactions), [accounts, transactions]);
   const active = accounts.filter((a) => !a.archived && !a.sharedId);
   const archived = accounts.filter((a) => a.archived && !a.sharedId);
@@ -98,14 +101,17 @@ export default function Accounts() {
     // Fondo de la marca del banco; sin marca, un tono oscuro por tipo (texto blanco a más de 7:1).
     const bg = brand?.color ?? (a.sharedId ? "#4C1D95" : CARD_BG[a.type]);
     const fg = brand?.fg ?? "#FFFFFF";
+    // Tarjeta oscura (texto blanco): verde/rojo muy claros; tarjeta clara (texto oscuro): los del tema claro.
+    const up = fg === "#FFFFFF" ? "#BBF7D0" : hex("income", false);
+    const down = fg === "#FFFFFF" ? "#FECACA" : hex("expense", false);
     const limit = a.type === "credit_card" && a.creditLimit ? a.creditLimit : 0;
     return (
-      <Pressable
-        key={a.id}
+      <Appear key={a.id} index={i}>
+      <TiltPress
         accessibilityRole="button"
         accessibilityLabel={[a.name, a.cardNetwork && NETWORK_NAME[a.cardNetwork], a.cardLast4 && t("accounts.endingIn", { digits: a.cardLast4 }), money(bal), sub].filter(Boolean).join(", ")}
         onPress={() => (a.sharedId ? router.push({ pathname: "/shared-manage", params: { id: a.sharedId } }) : menu(a))}
-        style={({ pressed }) => ({
+        style={{
           aspectRatio: 1.75,
           borderRadius: 20,
           padding: 20,
@@ -113,18 +119,18 @@ export default function Accounts() {
           overflow: "hidden",
           justifyContent: "space-between",
           opacity: a.archived ? 0.55 : 1,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
           shadowColor: "#000",
           shadowOpacity: 0.18,
           shadowRadius: 10,
           shadowOffset: { width: 0, height: 4 },
-        })}
+        }}
       >
         {/* Velo oscuro sobre colores de marca claros (rojo Santander…): el texto chico pasa de 4.5:1. */}
         {brand && !brand.fg ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.14)" }} /> : null}
         {/* Brillo decorativo, como el de una tarjeta física. */}
         <View pointerEvents="none" style={{ position: "absolute", width: 260, height: 260, borderRadius: 130, right: -90, top: -120, backgroundColor: "rgba(255,255,255,0.10)" }} />
         <View pointerEvents="none" style={{ position: "absolute", width: 200, height: 200, borderRadius: 100, right: 20, bottom: -140, backgroundColor: "rgba(255,255,255,0.06)" }} />
+        <CardShine index={i} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           {brand ? <BrandIcon brand={brand} size={36} /> : <Icon name={(a.sharedId ? "group" : ACCOUNT_ICON[a.type].replace(/_/g, "-")) as IconName} size={30} color={fg} />}
           <Text style={{ flex: 1, color: fg, fontSize: 17, fontWeight: "700" }} numberOfLines={1}>
@@ -133,11 +139,11 @@ export default function Accounts() {
           {a.cardNetwork ? <NetworkMark network={a.cardNetwork} color={fg} /> : null}
         </View>
         <View style={{ gap: 6 }}>
-          {/* Saldo en una etiqueta blanca: verde/rojo se leen sobre cualquier color de banco (tonos claros fijos, 4.5:1+). */}
-          <View style={{ alignSelf: "flex-start", maxWidth: "100%", backgroundColor: "#FFFFFF", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 2 }}>
-            <Text style={{ color: bal < 0 ? hex("expense", false) : bal > 0 ? hex("income", false) : "#0F172A", fontSize: 28, fontWeight: "700", letterSpacing: -0.5, fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
-              {money(bal)}
-            </Text>
+          {/* Sin fondo: verde y rojo muy claros (contraste de texto grande sobre colores de banco oscuros y vivos)
+              y una flecha, para no depender solo del color. */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {bal !== 0 && <Icon name={bal > 0 ? "trending-up" : "trending-down"} size={26} color={bal > 0 ? up : down} />}
+            <CountUp value={bal} format={money} style={{ flexShrink: 1, color: bal > 0 ? up : bal < 0 ? down : fg, fontSize: 30, fontWeight: "700", letterSpacing: -0.5, fontVariant: ["tabular-nums"], textShadowColor: "rgba(0,0,0,0.25)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 }} numberOfLines={1} adjustsFontSizeToFit />
           </View>
           {a.cardLast4 ? (
             <Text style={{ color: fg, opacity: 0.9, fontSize: 16, fontWeight: "600", letterSpacing: 2, fontVariant: ["tabular-nums"] }}>
@@ -145,15 +151,14 @@ export default function Accounts() {
             </Text>
           ) : null}
           {limit ? (
-            <View style={{ height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.28)", overflow: "hidden" }}>
-              <View style={{ width: `${Math.min(1, owed / limit) * 100}%`, height: 6, borderRadius: 3, backgroundColor: fg }} />
-            </View>
+            <LimitBar ratio={Math.min(1, owed / limit)} color={fg} />
           ) : null}
           <Text style={{ color: fg, opacity: 0.9, fontSize: 13 }} numberOfLines={2}>
             {limit ? `${sub} · ${t("debts.available", { amount: money(Math.max(0, limit + bal)), limit: money(limit) })}` : sub}
           </Text>
         </View>
-      </Pressable>
+      </TiltPress>
+      </Appear>
     );
   };
 
@@ -165,10 +170,11 @@ export default function Accounts() {
           headerRight: () => <HeaderButton icon="add" label={t("accounts.new")} onPress={() => router.push("/account-form")} />,
         }}
       />
-      <Screen>
+      <Screen refreshable>
+        {loading ? <CardsSkeleton label={t("common.loading")} /> : <>
         <Card>
           <Muted>{t("accounts.total")}</Muted>
-          <Big color={signColor(total)}>{money(total)}</Big>
+          <CountUp value={total} format={money} style={{ fontSize: 30, fontWeight: "700", letterSpacing: -0.5, color: signColor(total), fontVariant: ["tabular-nums"] }} />
           {yieldPerMonth > 0 && (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <Icon name="trending-up" size={16} color={colors.income} />
@@ -240,7 +246,18 @@ export default function Accounts() {
             {showArchived && <View style={{ gap: 12 }}>{archived.map(row)}</View>}
           </>
         )}
+        </>}
       </Screen>
     </>
+  );
+}
+
+/** Barra del crédito usado: se llena al aparecer. */
+function LimitBar({ ratio, color }: { ratio: number; color: string }) {
+  const width = useFill(ratio);
+  return (
+    <View style={{ height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.28)", overflow: "hidden" }}>
+      <Animated.View style={{ width, height: 6, borderRadius: 3, backgroundColor: color }} />
+    </View>
   );
 }

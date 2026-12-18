@@ -1,12 +1,13 @@
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "../../../hiddenText";
 import { categoryWithChildren } from "@core/utils/categories";
 import { addMonths, startOfMonth } from "@core/utils/dates";
 import { budgetProgress } from "@core/utils/money";
 import { useFinance } from "../../../finance";
 import { colors } from "../../../theme";
-import { cap, Big, Card, CatIcon, Empty, HeaderButton, Icon, Muted, Progress, Screen } from "../../../ui";
+import { cap, Big, Card, CatIcon, Empty, Icon, Muted, Progress, Screen, HeaderButton } from "../../../ui";
 
 export default function Budgets() {
   const { budgets, transactions, categories, categoryById, money, t, locale } = useFinance();
@@ -65,7 +66,7 @@ export default function Budgets() {
                     </View>
                     <Text style={{ fontWeight: "700", color }}>{Math.round(p.ratio * 100)}%</Text>
                   </View>
-                  <Progress ratio={p.ratio} color={color} />
+                  <Progress ratio={p.ratio} color={color} shake={p.status === "over"} />
                   <Text style={{ fontSize: 13, color: p.status === "over" ? colors.expense : colors.muted }}>
                     {p.status === "over" ? t("budgets.over", { amount: money(-p.remaining) }) : t("budgets.remaining", { amount: money(p.remaining) })}
                     {p.status === "warning" ? ` · ${t("budgets.warning")}` : ""}

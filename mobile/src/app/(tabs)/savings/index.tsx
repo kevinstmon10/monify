@@ -1,23 +1,26 @@
 import { router, Stack } from "expo-router";
-import { useMemo } from "react";
-import { Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../../../hiddenText";
 import type { SavingsRule } from "@core/types/finance";
 import { addMonths, startOfMonth } from "@core/utils/dates";
-import { compoundGrowth, emergencyFund } from "@core/utils/cushion";
+import { emergencyFund } from "@core/utils/cushion";
 import { accountBalances } from "@core/utils/money";
 import { isScheduled, nextSavingsAmount, upcomingSavings } from "@core/utils/savings";
-import { LineChart } from "../../../charts";
+import { Ring } from "../../../charts";
+import { Appear, CountUp } from "../../../motion";
+import { ListSkeleton } from "../../../skeleton";
 import { useFinance } from "../../../finance";
 import { setPref, useEmergencyMonths } from "../../../prefs";
 import { isEnded, useSavingsText } from "../../../savingsUi";
 import { colors } from "../../../theme";
-import { Big, Button, Card, CatIcon, Chips, Empty, HeaderButton, Icon, ListCard, Muted, Progress, Row, Screen, SectionHeader, Stat } from "../../../ui";
+import { Button, Card, Chips, Empty, Icon, Muted, Progress, Screen, SectionHeader, HeaderButton } from "../../../ui";
 import { PendingSavings } from "../../../widgets";
 
 const MONTHS = 6;
 
 export default function Savings() {
-  const { savings, categoryTree, accounts, accountById, categoryById, money, t, locale } = useFinance();
+  const { savings, categoryTree, accounts, money, t, locale, loading } = useFinance();
   const text = useSavingsText();
   const total = savings.reduce((s, r) => s + r.totalSaved, 0);
   const canCreate = categoryTree.some((n) => n.category.kind === "income") && accounts.filter((a) => !a.archived).length > 1;
@@ -39,54 +42,52 @@ export default function Savings() {
     const dated = upcomingSavings(savings, now, 400).filter((u) => u.date !== undefined);
     const ends = Array.from({ length: MONTHS + 1 }, (_, i) => addMonths(first, i + 1));
     const values = ends.map((end) => total + dated.filter((u) => u.date! < end).reduce((s, u) => s + u.amount, 0));
-    return { labels: ends.map((e) => monthFmt.format(addMonths(e, -1))), values, next: dated[0] };
+    // Lo que cada ahorro apartará en el horizonte: es la meta de su barra cuando no tiene una propia.
+    const ahead = new Map<string, number>();
+    for (const u of dated) if (u.date! < ends[MONTHS]) ahead.set(u.rule.id, (ahead.get(u.rule.id) ?? 0) + u.amount);
+    return { labels: ends.map((e) => monthFmt.format(addMonths(e, -1))), values, next: dated[0], ahead };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savings, total, locale]);
   const onlyScheduled = running.some((r) => !isScheduled(r));
-  // Con rendimientos: la tasa promedio de las cuentas donde se aparta (si alguna tiene tasa).
-  const rates = [...new Set(running.map((r) => r.accountId))].map((id) => accountById.get(id)?.interestRate ?? 0).filter((x) => x > 0);
-  const rate = rates.length ? rates.reduce((s, x) => s + x, 0) / rates.length : 0;
-  const withYield = rate ? compoundGrowth(total, growth.values.map((v, i) => v - (i ? growth.values[i - 1] : total)), rate) : null;
+
+  // Meta del anillo: lo que habrá en 6 meses con lo programado; cada ahorro sin meta propia usa la suya igual.
+  const target = growth.values[MONTHS];
+  const ringRatio = target > 0 ? total / target : 0;
+  const { ahead } = growth;
 
   const row = (r: SavingsRule, i: number, list: SavingsRule[]) => {
     const ended = isEnded(r);
-    const cat = categoryById.get(r.categoryId);
     const sched = isScheduled(r);
-    const round = r.trigger === "roundup";
-    // Estado con texto e icono (no solo atenuado): pausado, terminado o cuándo toca el siguiente.
+    // Estado con texto e icono (no solo atenuado): pausado o terminado.
     const state = ended ? { icon: "flag" as const, label: t("savings.ended"), color: colors.muted } : !r.active ? { icon: "pause" as const, label: t("savings.paused"), color: colors.warning } : null;
+    const goal = r.goal ?? r.totalSaved + (ahead.get(r.id) ?? 0);
+    const ratio = goal > 0 ? r.totalSaved / goal : 0;
     return (
-      <Row
+      <Pressable
         key={r.id}
-        last={i === list.length - 1}
+        accessibilityRole="button"
         onPress={() => router.push({ pathname: "/savings/[id]", params: { id: r.id } })}
-        left={<CatIcon icon={sched ? "event_repeat" : round ? "savings" : cat?.icon} color={state ? colors.faint : sched || round ? colors.primary : cat?.color} />}
-        title={r.name}
-        subtitle={
-          <View style={{ gap: 2 }}>
-            <Text style={{ fontSize: 13, color: colors.muted }} numberOfLines={1}>
-              {text.how(r)} → {accountById.get(r.accountId)?.name ?? "—"}
-            </Text>
-            {state && (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <Icon name={state.icon} size={14} color={state.color} />
-                <Text style={{ fontSize: 13, fontWeight: "600", color: state.color }}>{state.label}</Text>
-              </View>
-            )}
+        style={({ pressed }) => ({ paddingVertical: 12, gap: 6, borderBottomWidth: i === list.length - 1 ? 0 : StyleSheet.hairlineWidth, borderBottomColor: colors.border, opacity: pressed ? 0.6 : 1 })}
+      >
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+          <Text style={{ flex: 1, fontSize: 16, fontWeight: "600", color: state ? colors.muted : colors.text }} numberOfLines={1}>
+            {r.name}
+          </Text>
+          <Text style={{ fontSize: 14, color: colors.muted, fontVariant: ["tabular-nums"] }}>{t("savings.ofGoal", { saved: money(r.totalSaved), goal: money(goal) })}</Text>
+        </View>
+        <Progress ratio={ratio} color={state ? colors.faint : colors.income} height={6} />
+        {state ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Icon name={state.icon} size={14} color={state.color} />
+            <Text style={{ fontSize: 13, fontWeight: "600", color: state.color }}>{state.label}</Text>
           </View>
-        }
-        right={
-          <View style={{ alignItems: "flex-end", gap: 2 }}>
-            <Text style={{ fontSize: 16, fontWeight: "700", color: colors.income, fontVariant: ["tabular-nums"] }}>{money(r.totalSaved)}</Text>
-            {!state && (
-              <Text style={{ fontSize: 12, color: colors.muted, fontVariant: ["tabular-nums"] }}>
-                +{money(nextSavingsAmount(r))}
-                {sched && r.nextRun !== undefined ? ` · ${short.format(r.nextRun)}` : ""}
-              </Text>
-            )}
-          </View>
-        }
-      />
+        ) : (
+          <Text style={{ fontSize: 13, color: colors.muted }} numberOfLines={1}>
+            {r.goal ? t("savings.goalLabel", { amount: money(r.goal) }) : text.how(r)}
+            {sched && r.nextRun !== undefined ? ` · +${money(nextSavingsAmount(r))} ${short.format(r.nextRun)}` : ""}
+          </Text>
+        )}
+      </Pressable>
     );
   };
 
@@ -98,39 +99,29 @@ export default function Savings() {
           headerRight: () => (canCreate ? <HeaderButton icon="add" label={t("savings.new")} onPress={() => router.push("/savings-form")} /> : null),
         }}
       />
-      <Screen>
+      <Screen refreshable>
+        {loading ? <ListSkeleton label={t("common.loading")} /> : <>
         {savings.length > 0 && (
-          <Card>
-            <Muted>{t("savings.totalAll")}</Muted>
-            <Big color={colors.income}>{money(total)}</Big>
-            <View style={{ flexDirection: "row", gap: 12, marginTop: 4 }}>
-              <Stat
-                icon="event"
-                label={growth.next ? t("savings.nextShort", { date: short.format(growth.next.date!) }) : t("savings.next")}
-                value={growth.next ? money(growth.next.amount) : "—"}
-                color={colors.text}
-              />
-              <Stat icon="trending-up" label={t("savings.in6")} value={money(growth.values[MONTHS])} color={colors.primary} />
-            </View>
-            {growth.values[growth.values.length - 1] > total && (
-              <View style={{ gap: 6, marginTop: 8 }}>
-                <Text style={{ fontSize: 15, fontWeight: "600", color: colors.text }}>{t("savings.growth")}</Text>
-                <LineChart
-                  labels={growth.labels}
-                  series={[
-                    { name: t("savings.total"), color: colors.primary, values: growth.values },
-                    ...(withYield ? [{ name: t("savings.withYield", { rate: Math.round(rate * 10) / 10 }), color: colors.income, values: withYield, dashed: true }] : []),
-                  ]}
-                  area
-                  height={150}
-                  locale={locale}
-                />
-                {onlyScheduled && <Muted style={{ fontSize: 12 }}>{t("savings.onlyScheduled")}</Muted>}
-              </View>
-            )}
-          </Card>
+          <Appear>
+            {/* Lo ahorrado contra lo que habrá en 6 meses: el anillo y, además, el porcentaje en texto. */}
+            <Card style={{ alignItems: "center", gap: 10, paddingVertical: 20 }}>
+              <Ring ratio={ringRatio} color={colors.income} size={180} stroke={14}>
+                <CountUp value={total} format={money} style={{ fontSize: 28, fontWeight: "800", letterSpacing: -0.5, color: colors.text, fontVariant: ["tabular-nums"], maxWidth: 140 }} numberOfLines={1} adjustsFontSizeToFit />
+                <Text style={{ fontSize: 13, color: colors.muted, fontVariant: ["tabular-nums"] }}>{t("savings.ringOf", { amount: money(target) })}</Text>
+              </Ring>
+              <Muted style={{ fontSize: 14 }}>{t("savings.ringGoal", { pct: Math.round(ringRatio * 100) })}</Muted>
+              {growth.next && (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.primarySoft }}>
+                  <Icon name="event" size={14} color={colors.primary} />
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: colors.primary, fontVariant: ["tabular-nums"] }}>
+                    +{money(growth.next.amount)} · {short.format(growth.next.date!)}
+                  </Text>
+                </View>
+              )}
+              {onlyScheduled && <Muted style={{ fontSize: 12, textAlign: "center" }}>{t("savings.onlyScheduled")}</Muted>}
+            </Card>
+          </Appear>
         )}
-        <EmergencyCard />
         <PendingSavings />
         {savings.length === 0 ? (
           <Card>
@@ -153,13 +144,15 @@ export default function Savings() {
             />
           </Card>
         ) : (
-          groups.map((g) => (
-            <View key={g.title} style={{ gap: 8 }}>
+          groups.map((g, gi) => (
+            <Appear key={g.title} index={gi + 1} style={{ gap: 8 }}>
               <SectionHeader title={g.title} />
-              <ListCard>{g.list.map(row)}</ListCard>
-            </View>
+              <Card style={{ paddingVertical: 4 }}>{g.list.map(row)}</Card>
+            </Appear>
           ))
         )}
+        <EmergencyCard />
+        </>}
       </Screen>
     </>
   );
@@ -169,26 +162,33 @@ export default function Savings() {
 function EmergencyCard() {
   const { accounts, transactions, money, t } = useFinance();
   const target = useEmergencyMonths();
+  const [open, setOpen] = useState(false);
   const f = useMemo(() => emergencyFund(accounts, accountBalances(accounts, transactions), transactions), [accounts, transactions]);
   if (f.months === null) return null;
   const goal = f.monthly * target;
   const missing = Math.max(0, goal - f.liquid);
   const color = f.months >= target ? colors.income : f.months >= 1 ? colors.warning : colors.expense;
+  const months = Math.floor(f.months * 10) / 10;
   return (
-    <Card>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+    <Card style={{ gap: 12 }}>
+      {/* Compacta: icono, nombre y meses cubiertos; al tocarla muestra el detalle. */}
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, opacity: pressed ? 0.6 : 1 })}>
         <Icon name="health-and-safety" size={22} color={color} />
-        <Text style={{ flex: 1, fontSize: 17, fontWeight: "600", color: colors.text }}>{t("emergency.title")}</Text>
-      </View>
-      <Text style={{ fontSize: 15, color: colors.text }}>
-        {t("emergency.covers", { months: (Math.floor(f.months * 10) / 10).toString() })}
-      </Text>
-      <Progress ratio={f.liquid / goal} color={color} />
-      <Muted style={{ fontSize: 13 }}>
-        {missing > 0 ? t("emergency.missing", { amount: money(missing), months: target }) : t("emergency.done", { months: target })}
-      </Muted>
-      <Muted style={{ fontSize: 12 }}>{t("emergency.basis", { liquid: money(f.liquid), monthly: money(f.monthly) })}</Muted>
-      <Chips items={[{ value: "3", label: t("emergency.goal", { months: 3 }) }, { value: "6", label: t("emergency.goal", { months: 6 }) }]} value={String(target)} onChange={(v) => void setPref("emergency", Number(v))} />
+        <Text style={{ flex: 1, fontSize: 16, fontWeight: "600", color: colors.text }}>{t("emergency.title")}</Text>
+        <Text style={{ fontSize: 14, color: colors.muted, fontVariant: ["tabular-nums"] }}>{t("emergency.short", { months: months.toString(), target })}</Text>
+        <Icon name={open ? "expand-less" : "expand-more"} size={22} color={colors.muted} />
+      </Pressable>
+      <Progress ratio={f.liquid / goal} color={color} height={6} />
+      {open && (
+        <>
+          <Text style={{ fontSize: 15, color: colors.text }}>{t("emergency.covers", { months: months.toString() })}</Text>
+          <Muted style={{ fontSize: 13 }}>
+            {missing > 0 ? t("emergency.missing", { amount: money(missing), months: target }) : t("emergency.done", { months: target })}
+          </Muted>
+          <Muted style={{ fontSize: 12 }}>{t("emergency.basis", { liquid: money(f.liquid), monthly: money(f.monthly) })}</Muted>
+          <Chips items={[{ value: "3", label: t("emergency.goal", { months: 3 }) }, { value: "6", label: t("emergency.goal", { months: 6 }) }]} value={String(target)} onChange={(v) => void setPref("emergency", Number(v))} />
+        </>
+      )}
     </Card>
   );
 }

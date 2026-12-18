@@ -1,8 +1,10 @@
-import { useState } from "react";
-import { Text, View, type ColorValue } from "react-native";
+import { useState, type ReactNode } from "react";
+import { View, type ColorValue } from "react-native";
+import { Text } from "./hiddenText";
 import Svg, { Circle, G, Line, Path, Polyline, Rect, Text as SvgText } from "react-native-svg";
 import { usePref } from "./prefs";
 import { colors } from "./theme";
+import { useDraw } from "./motion";
 
 /** Montos cortos para ejes: 12.5k, 1.2M. Recibe centavos. A mano: Hermes ignora notation "compact" y devolvía "26.600". */
 export function compact(minor: number): string {
@@ -89,6 +91,7 @@ export function BarChart({ labels, series, height = 200, locale = "es" }: { labe
   const { y, max, min } = yScale(series.flatMap((s) => s.values), height);
   const slot = labels.length ? (w - PAD.left - PAD.right) / labels.length : 0;
   const barW = Math.max(2, Math.min(22, (slot * 0.7) / series.length));
+  const p = useDraw();
   return (
     <View style={{ gap: 8 }} onLayout={onLayout}>
       {w > 0 && (
@@ -98,8 +101,9 @@ export function BarChart({ labels, series, height = 200, locale = "es" }: { labe
             s.values.map((v, i) => {
               const cx = PAD.left + slot * i + slot / 2;
               const x0 = cx - (barW * series.length) / 2 + si * barW;
-              const top = Math.min(y(v), y(0));
-              return <Rect key={`${si}-${i}`} x={x0} y={top} width={barW - 1} height={Math.max(1, Math.abs(y(v) - y(0)))} rx={3} fill={v < 0 ? colors.expense : s.color} />;
+              // Crecen desde la línea del 0.
+              const top = Math.min(y(v * p), y(0));
+              return <Rect key={`${si}-${i}`} x={x0} y={top} width={barW - 1} height={Math.max(1, Math.abs(y(v * p) - y(0)))} rx={3} fill={v < 0 ? colors.expense : s.color} />;
             }),
           )}
           <XLabels labels={labels} x={(i) => PAD.left + slot * i + slot / 2} h={height} />
@@ -158,6 +162,8 @@ export function Donut({ slices, money, centerLabel, size = 180 }: { slices: Slic
   const c = 2 * Math.PI * r;
   // En media fila no cabe el monto de cada rebanada: solo nombre y porcentaje.
   const compact = size < 150;
+  // Se dibuja girando: cada rebanada crece en su lugar.
+  const p = useDraw();
   let acc = 0;
   return (
     <View style={{ alignItems: "center", gap: 14 }}>
@@ -169,7 +175,7 @@ export function Donut({ slices, money, centerLabel, size = 180 }: { slices: Slic
               slices.map((sl) => {
                 const len = (Math.max(0, sl.value) / total) * c;
                 const el = (
-                  <Circle key={sl.key} cx={size / 2} cy={size / 2} r={r} stroke={sl.color} strokeWidth={22} fill="none" strokeDasharray={`${Math.max(0, len - 1.5)} ${c}`} strokeDashoffset={-acc} />
+                  <Circle key={sl.key} cx={size / 2} cy={size / 2} r={r} stroke={sl.color} strokeWidth={22} fill="none" strokeDasharray={`${Math.max(0, len * p - 1.5)} ${c}`} strokeDashoffset={-acc * p} />
                 );
                 acc += len;
                 return el;
@@ -199,7 +205,7 @@ export function Donut({ slices, money, centerLabel, size = 180 }: { slices: Slic
 
 /** Barras horizontales con valor (ranking). `compare` dibuja una barra gris de referencia. */
 export function HBars({ items, money }: { items: { key: string; label: string; value: number; color: ColorValue; compare?: number; note?: string }[]; money: (m: number) => string }) {
-  const max = Math.max(1, ...items.flatMap((i) => [Math.abs(i.value), Math.abs(i.compare ?? 0)]));
+  const max = Math.max(1, ...items.flatMap((i) => [Math.abs(i.value), Math.abs(i.compare ?? 0)])) / useDraw();
   return (
     <View style={{ gap: 12 }}>
       {items.map((i) => (
@@ -221,6 +227,25 @@ export function HBars({ items, money }: { items: { key: string; label: string; v
           {i.note ? <Text style={{ color: colors.muted, fontSize: 12 }}>{i.note}</Text> : null}
         </View>
       ))}
+    </View>
+  );
+}
+
+/** Anillo de progreso (0-1) con algo al centro; se dibuja al aparecer. El valor siempre va también en texto. */
+export function Ring({ ratio, color, size = 64, stroke = 7, children }: { ratio: number; color: ColorValue; size?: number; stroke?: number; children?: ReactNode }) {
+  const p = useDraw();
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const shown = Math.max(0, Math.min(1, ratio)) * p;
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <Svg width={size} height={size} style={{ position: "absolute" }}>
+        <G rotation={-90} origin={`${size / 2},${size / 2}`}>
+          <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.soft} strokeWidth={stroke} fill="none" />
+          {shown > 0 && <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${shown * c} ${c}`} />}
+        </G>
+      </Svg>
+      {children}
     </View>
   );
 }

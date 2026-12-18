@@ -1,7 +1,8 @@
 import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../hiddenText";
 import { FinanceProvider, signInWithGoogle, useAuthUser, useFinance } from "../finance";
 import { AppLock } from "../lock";
 import { useAccent } from "../prefs";
@@ -10,6 +11,9 @@ import { useIsDark } from "../theme-mode";
 
 /** Formularios: hojas modales sobre las pestañas. */
 const MODALS = ["tx", "import", "trip-form", "account-form", "savings-form", "budget-form", "recurring-form", "category-form", "shared-form", "shared-manage", "dashboard-edit", "widget-form"];
+
+// Las pestañas siempre quedan debajo: si un enlace o Atajo abre una hoja directo (monify://tx), "Cancelar" y "Guardar" tienen a dónde regresar.
+export const unstable_settings = { anchor: "(tabs)" };
 
 export default function RootLayout() {
   const { user, loading } = useAuthUser();

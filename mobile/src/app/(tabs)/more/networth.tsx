@@ -1,6 +1,6 @@
 import { Stack } from "expo-router";
 import { useMemo, useState } from "react";
-import { Text } from "react-native";
+import { Text } from "../../../hiddenText";
 import { netWorthHistory, pendingInstallments } from "@core/utils/networth";
 import { LineChart } from "../../../charts";
 import { useFinance } from "../../../finance";

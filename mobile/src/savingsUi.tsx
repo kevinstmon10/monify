@@ -1,5 +1,6 @@
 import type { ColorValue } from "react-native";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "./hiddenText";
 import type { SavingsRule } from "@core/types/finance";
 import { categoryPath } from "@core/utils/categories";
 import { isScheduled, savingsEndExclusive } from "@core/utils/savings";

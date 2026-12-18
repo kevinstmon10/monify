@@ -1,6 +1,7 @@
 import * as QuickActions from "expo-quick-actions";
 import { useQuickActionRouting } from "expo-quick-actions/router";
 import { NativeTabs } from "expo-router/native-tabs";
+import { bumpTabFocus } from "../../motion";
 import { useEffect } from "react";
 import { useFinance } from "../../finance";
 import { useNotifications } from "../../notify";
@@ -26,7 +27,7 @@ export default function TabsLayout() {
     ]);
   }, [t]);
   return (
-    <NativeTabs tintColor={colors.primary}>
+    <NativeTabs tintColor={colors.primary} screenListeners={{ focus: bumpTabFocus }}>
       <NativeTabs.Trigger name="(home)">
         <NativeTabs.Trigger.Label>{t("nav.dashboard")}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: "house", selected: "house.fill" }} md="home" />

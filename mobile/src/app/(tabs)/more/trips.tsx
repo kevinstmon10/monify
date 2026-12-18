@@ -1,10 +1,11 @@
 import { router, Stack } from "expo-router";
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../../../hiddenText";
 import type { Trip } from "@core/types/finance";
 import { useFinance } from "../../../finance";
 import { colors } from "../../../theme";
-import { Button, Card, CatIcon, Empty, HeaderButton, KV, Muted, Progress, Screen, Title } from "../../../ui";
+import { Button, Card, CatIcon, Empty, KV, Muted, Progress, Screen, Title, HeaderButton } from "../../../ui";
 
 const DAY = 24 * 3600 * 1000;
 

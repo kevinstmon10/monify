@@ -1,7 +1,8 @@
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Image, Keyboard, Modal, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Keyboard, Modal, Pressable, View } from "react-native";
+import { Text } from "./hiddenText";
 import { getReceipt } from "@core/services/finance";
 import { recognizeText } from "../modules/receipt-text";
 import { useFinance } from "./finance";

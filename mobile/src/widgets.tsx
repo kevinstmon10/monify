@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { Alert, Pressable, Text, View, type ColorValue } from "react-native";
+import { Alert, Pressable, View, type ColorValue } from "react-native";
+import { Text } from "./hiddenText";
 import { acceptPendingSaving, skipPendingSaving, snoozePendingSaving } from "@core/services/finance";
 import { acceptInvite, declineInvite } from "@core/services/shared";
 import type { DashboardWidget, StatConfig, WidgetSize } from "@core/types/dashboard";
@@ -165,7 +166,7 @@ function Budgets() {
                   {cat?.name ?? "—"}
                 </Text>
               </View>
-              <Progress ratio={p.ratio} color={color} />
+              <Progress ratio={p.ratio} color={color} shake={p.status === "over"} />
               <Muted style={{ fontSize: 13 }}>
                 {t("budgets.spentOf", { spent: money(p.spent), limit: money(p.limit) })} · {Math.round(p.ratio * 100)}%
               </Muted>

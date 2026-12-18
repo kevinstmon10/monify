@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "./hiddenText";
 import { rootCategoryId } from "@core/utils/categories";
 import { spendingInsights, type Insight } from "@core/utils/insights";
 import { useFinance, type FinanceData } from "./finance";

@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "./hiddenText";
 import { accountBrand, findBrand, SUBSCRIPTIONS } from "@core/brands";
 import type { Account, AccountType, Transaction } from "@core/types/finance";
 import { formatMoney } from "@core/utils/money";

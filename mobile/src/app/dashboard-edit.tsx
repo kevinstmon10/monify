@@ -1,6 +1,7 @@
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Pressable, Text, View, type ColorValue } from "react-native";
+import { Pressable, View, type ColorValue } from "react-native";
+import { Text } from "../hiddenText";
 import type { MessageKey } from "@core/i18n";
 import { updateDashboard } from "@core/services/users";
 import type { DashboardWidget, WidgetSize } from "@core/types/dashboard";

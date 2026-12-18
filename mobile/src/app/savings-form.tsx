@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Text, View } from "react-native";
+import { KeyboardAvoidingView, View } from "react-native";
+import { Text } from "../hiddenText";
 import { savingsRepo } from "@core/services/finance";
 import type { SavingsFrequency, SavingsMode, SavingsRule, SavingsTrigger } from "@core/types/finance";
 import { categoryWithChildren, flattenTree } from "@core/utils/categories";

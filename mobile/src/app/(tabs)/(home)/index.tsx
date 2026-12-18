@@ -1,15 +1,18 @@
 import * as Haptics from "expo-haptics";
 import { router, Stack } from "expo-router";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Alert, Animated, PanResponder, Pressable, Text, View, type GestureResponderEvent, type LayoutRectangle } from "react-native";
-import { colors, hex } from "../../../theme";
+import { Alert, Animated, PanResponder, Pressable, View, type GestureResponderEvent, type LayoutRectangle } from "react-native";
+import { Text } from "../../../hiddenText";
+import { colors, signColor } from "../../../theme";
 import type { DashboardWidget } from "@core/types/dashboard";
 import { updateDashboard } from "@core/services/users";
 import { DEFAULT_DASHBOARD } from "@core/utils/charts";
 import { addMonths, startOfMonth } from "@core/utils/dates";
 import { monthReport } from "@core/utils/reports";
 import { safeToSpend } from "@core/utils/spending";
+import { HomeSkeleton } from "../../../skeleton";
 import { useFinance } from "../../../finance";
+import { Appear, CountUp, ScalePress, useLift } from "../../../motion";
 import { db } from "../../../lib/firebase";
 import { InsightsCard } from "../../../insights";
 import { setPref, useRecapClosed } from "../../../prefs";
@@ -38,24 +41,24 @@ export default function Home() {
           ),
         }}
       />
-      <Screen scrollEnabled={!dragging}>
+      <Screen refreshable scrollEnabled={!dragging}>
         {offline && (
           <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.soft }}>
             <Icon name="cloud-off" size={16} color={colors.warning} />
             <Text style={{ color: colors.warning, fontSize: 13, fontWeight: "500" }}>{t("device.offline")}</Text>
           </View>
         )}
-        {!loading && <HeroCard />}
+        {!loading && (
+          <Appear>
+            <HeroCard />
+          </Appear>
+        )}
         {!loading && <InsightsCard />}
         {!loading && <MonthRecap />}
         <Invites />
         <PendingSavings />
         <Notices />
-        {loading ? (
-          <ActivityIndicator style={{ marginTop: 32 }} />
-        ) : (
-          <WidgetGrid widgets={widgets} onDragging={setDragging} />
-        )}
+        {loading ? <HomeSkeleton label={t("common.loading")} /> : <WidgetGrid widgets={widgets} onDragging={setDragging} />}
         {!loading && <Button kind="secondary" icon="tune" label={t("dashboard.edit")} onPress={() => router.push("/dashboard-edit")} />}
       </Screen>
     </>
@@ -64,7 +67,7 @@ export default function Home() {
 
 /**
  * Tarjeta principal: "Puedes gastar hoy" en grande y, debajo, el balance del mes. Al tocarla explica el cálculo.
- * Va en el color principal; el texto usa `onPrimary` (≥4.5:1 en los dos temas).
+ * Fondo de tarjeta con los montos en verde/rojo del tema (contraste en claro y oscuro) y un ícono de estado.
  */
 function HeroCard() {
   const { accounts, transactions, recurring, savings, budgets, categories, money, t, locale } = useFinance();
@@ -74,11 +77,10 @@ function HeroCard() {
   const until = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(r.until);
   const [now] = useState(() => Date.now());
   const month = new Intl.DateTimeFormat(locale, { month: "long" }).format(now);
-  const fg = colors.onPrimary;
-  const soft = { color: fg, opacity: 0.85, fontSize: 14 } as const;
+  const soft = { color: colors.muted, fontSize: 14 } as const;
   const help = over ? t("today.overHelp", { perDay: money(r.perDay) }) : r.spentToday ? t("today.spent", { spent: money(r.spentToday), perDay: money(r.perDay) }) : t(r.toPayday ? "today.perDayPayday" : "today.perDay", { days: r.daysLeft, date: until });
   return (
-    <Pressable
+    <ScalePress
       accessibilityRole="button"
       accessibilityHint={t("today.how")}
       onPress={() =>
@@ -96,41 +98,34 @@ function HeroCard() {
           }),
         )
       }
-      style={({ pressed }) => ({ backgroundColor: colors.primary, borderRadius: 24, borderCurve: "continuous", padding: 20, gap: 6, overflow: "hidden", transform: [{ scale: pressed ? 0.985 : 1 }] })}
+      style={{ backgroundColor: colors.card, borderRadius: 24, borderCurve: "continuous", padding: 20, gap: 6, overflow: "hidden" }}
     >
-      <View pointerEvents="none" style={{ position: "absolute", width: 240, height: 240, borderRadius: 120, right: -80, top: -110, backgroundColor: "rgba(255,255,255,0.10)" }} />
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text style={{ ...soft, fontWeight: "600" }}>{over ? t("today.overTitle") : t("today.title")}</Text>
-        <Icon name="info-outline" size={20} color={fg} />
+      <View pointerEvents="none" style={{ position: "absolute", width: 240, height: 240, borderRadius: 120, right: -80, top: -110, backgroundColor: colors.primarySoft }} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        {/* Ícono además del color: el estado no depende solo de verde/rojo. */}
+        <Icon name={over ? "warning-amber" : "check-circle-outline"} size={18} color={signColor(r.leftToday)} />
+        <Text style={{ ...soft, fontWeight: "600", flex: 1 }}>{over ? t("today.overTitle") : t("today.title")}</Text>
+        <Icon name="info-outline" size={20} color={colors.primary} />
       </View>
-      <Text style={{ color: fg, fontSize: 40, fontWeight: "800", letterSpacing: -1, fontVariant: ["tabular-nums"] }} adjustsFontSizeToFit numberOfLines={1}>
-        {over ? "−" : ""}
-        {money(Math.abs(r.leftToday))}
-      </Text>
+      <CountUp value={r.leftToday} format={(n) => `${n < 0 ? "−" : ""}${money(Math.abs(n))}`} style={{ color: signColor(r.leftToday), fontSize: 40, fontWeight: "800", letterSpacing: -1, fontVariant: ["tabular-nums"] }} adjustsFontSizeToFit numberOfLines={1} />
       <Text style={soft}>{help}</Text>
-      <View style={{ height: 1, backgroundColor: fg, opacity: 0.2, marginVertical: 10 }} />
+      <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 10 }} />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
         <Text style={{ ...soft, fontWeight: "600" }}>{t("dashboard.balanceOf", { month })}</Text>
-        {/* Etiqueta blanca: verde/rojo (tonos claros fijos) se leen sobre el color principal en los dos temas. */}
-        <View style={{ flexShrink: 1, backgroundColor: "#FFFFFF", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 2 }}>
-          <Text style={{ color: m.net < 0 ? hex("expense", false) : m.net > 0 ? hex("income", false) : "#0F172A", fontSize: 22, fontWeight: "700", fontVariant: ["tabular-nums"] }} adjustsFontSizeToFit numberOfLines={1}>
-            {m.net < 0 ? "−" : ""}
-            {money(Math.abs(m.net))}
-          </Text>
-        </View>
+        <CountUp value={m.net} format={(n) => `${n < 0 ? "−" : ""}${money(Math.abs(n))}`} style={{ flexShrink: 1, color: signColor(m.net), fontSize: 22, fontWeight: "700", fontVariant: ["tabular-nums"] }} adjustsFontSizeToFit numberOfLines={1} />
       </View>
       <View style={{ flexDirection: "row", gap: 16, flexWrap: "wrap" }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }} accessible accessibilityLabel={`${t("dashboard.income")} ${money(m.income)}`}>
-          <Icon name="south-west" size={16} color={fg} />
+          <Icon name="south-west" size={16} color={colors.income} />
           <Text style={{ ...soft, fontVariant: ["tabular-nums"] }}>{money(m.income)}</Text>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }} accessible accessibilityLabel={`${t("dashboard.expenses")} ${money(m.expense)}`}>
-          <Icon name="north-east" size={16} color={fg} />
+          <Icon name="north-east" size={16} color={colors.expense} />
           <Text style={{ ...soft, fontVariant: ["tabular-nums"] }}>{money(m.expense)}</Text>
         </View>
       </View>
       {m.apart > 0 && <Text style={{ ...soft, fontSize: 13 }}>{t("dashboard.withoutSeparate", { amount: money(m.apart) })}</Text>}
-    </Pressable>
+    </ScalePress>
   );
 }
 
@@ -316,7 +311,7 @@ function WidgetGrid({ widgets, onDragging }: { widgets: DashboardWidget[]; onDra
 
   return (
     <View onLayout={(e) => (rowWidth.current = e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
-      {shown.map((w) => (
+      {shown.map((w, i) => (
         <DraggableCard
           key={w.id}
           active={activeId === w.id}
@@ -330,7 +325,9 @@ function WidgetGrid({ widgets, onDragging }: { widgets: DashboardWidget[]; onDra
           onMove={move}
           onEnd={end}
         >
-          <Widget w={w} />
+          <Appear index={i + 1} style={{ flexGrow: 1 }}>
+            <Widget w={w} />
+          </Appear>
         </DraggableCard>
       ))}
     </View>
@@ -345,6 +342,7 @@ function DraggableCard({ children, active, pan, width, onLayout, onStart, onMove
   });
   const hold = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number; on: boolean; moved?: boolean }>({ x: 0, y: 0, on: false });
   const cancelHold = () => clearTimeout(hold.current.timer);
+  const lift = useLift(active);
   const [responder] = useState(() =>
     PanResponder.create({
       // Solo se apropia del toque cuando la tarjeta ya se levantó: los toques y el desplazamiento normales siguen igual.
@@ -390,7 +388,10 @@ function DraggableCard({ children, active, pan, width, onLayout, onStart, onMove
       onLayout={(e) => onLayout(e.nativeEvent.layout)}
       style={[
         { width, zIndex: active ? 10 : 0 },
-        active ? { transform: [...pan.getTranslateTransform(), { scale: 1.03 }], opacity: 0.95 } : { transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] },
+        // Se levanta con un resorte y sombra; al soltar baja igual.
+        active
+          ? { transform: [...pan.getTranslateTransform(), { scale: lift }], shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } }
+          : { transform: [{ translateX: 0 }, { translateY: 0 }, { scale: lift }] },
       ]}
     >
       <CardFill.Provider value>{children}</CardFill.Provider>
