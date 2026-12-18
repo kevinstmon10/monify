@@ -9,7 +9,7 @@ import { summarize } from "@core/utils/money";
 import { shareTransactionsCsv } from "../../../export";
 import { useFinance } from "../../../finance";
 import { TxRow, accountOption } from "../../../rows";
-import { colors } from "../../../theme";
+import { colors, signColor } from "../../../theme";
 import { Big, Button, cap, Card, Chips, Empty, HeaderButton, Icon, Muted, SelectField, Stat } from "../../../ui";
 
 export default function Movements() {
@@ -104,7 +104,7 @@ export default function Movements() {
           <Muted>{t("movements.balance")}</Muted>
           <Muted style={{ fontSize: 13 }}>{t("filters.count", { n: items.length })}</Muted>
         </View>
-        <Big color={net < 0 ? colors.expense : colors.text}>{money(net)}</Big>
+        <Big color={signColor(net)}>{money(net)}</Big>
         <View style={{ flexDirection: "row", gap: 12, marginTop: 4 }}>
           <Stat icon="south-west" label={t("dashboard.income")} value={money(sum.income)} color={colors.income} />
           <Stat icon="north-east" label={t("dashboard.expenses")} value={money(sum.expense)} color={colors.expense} />

@@ -4,10 +4,12 @@ import { KeyboardAvoidingView, View } from "react-native";
 import type { ChartGroupBy, ChartKind, ChartMetric, ChartPeriod, CustomChartConfig, StatConfig, StatMetric } from "@core/types/dashboard";
 import { flattenTree } from "@core/utils/categories";
 import { chartKindsFor, newWidgetId, WIDGET_DEFAULT_SIZE } from "@core/utils/charts";
-import { AS_CUSTOM, setDraft, useDraft } from "../dashboardDraft";
+import { updateDashboard } from "@core/services/users";
+import { AS_CUSTOM, getDraft, setDraft, useDraft } from "../dashboardDraft";
+import { db } from "../lib/firebase";
 import { accountOption } from "../rows";
 import { useFinance } from "../finance";
-import { Button, Chips, Field, Label, Screen, SelectField } from "../ui";
+import { Button, Chips, Field, Label, Screen, SelectField, showSaveError } from "../ui";
 import { chartTitle, CustomChartCard, statTitle, StatCard } from "../widgets";
 
 const METRICS: ChartMetric[] = ["expense", "income", "net"];
@@ -17,8 +19,8 @@ const STAT_METRICS: StatMetric[] = ["expense", "income", "net", "savingsRate", "
 
 /** Crear o editar una tarjeta de dato o una gráfica personalizada del Resumen (solo cambia el borrador; se guarda en "Editar resumen"). */
 export default function WidgetForm() {
-  const { kind, id } = useLocalSearchParams<{ kind: "stat" | "custom"; id?: string }>();
-  const { categoryTree, accounts, t } = useFinance();
+  const { kind, id, save } = useLocalSearchParams<{ kind: "stat" | "custom"; id?: string; save?: string }>();
+  const { uid, categoryTree, accounts, t } = useFinance();
   const existing = useDraft().find((w) => w.id === id);
   const [chart, setChart] = useState<CustomChartConfig>(existing?.custom ?? (existing && AS_CUSTOM[existing.type]) ?? { title: "", metric: "expense", groupBy: "category", chart: "pie", period: "thisMonth" });
   const [stat, setStat] = useState<StatConfig>(existing?.stat ?? { title: "", metric: "expense", period: "thisMonth" });
@@ -44,6 +46,8 @@ export default function WidgetForm() {
     const clean = <T extends { categoryId?: string; accountId?: string }>(c: T): T => ({ ...c, categoryId: c.categoryId || undefined, accountId: c.accountId || undefined });
     const patch = isStat ? { type: "stat" as const, stat: clean(stat), custom: undefined } : { type: "custom" as const, custom: clean(chart), stat: undefined };
     setDraft((d) => (existing ? d.map((w) => (w.id === existing.id ? { ...w, ...patch } : w)) : [...d, { id: newWidgetId(), size: WIDGET_DEFAULT_SIZE[patch.type], ...patch }]));
+    // Abierto desde el Resumen (mantener presionada una tarjeta): no hay "Editar resumen" que guarde después.
+    if (save) updateDashboard(db, uid, getDraft()).catch((e: unknown) => showSaveError(e, t));
     router.back();
   }
 

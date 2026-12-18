@@ -55,6 +55,9 @@ const build = () =>
 /** Se modifica en su lugar al cambiar el color principal: quien lo importó ve los valores nuevos en su siguiente render. */
 export const colors = build();
 
+/** Color de un saldo: verde si es positivo, rojo si es negativo, normal en cero. */
+export const signColor = (v: number) => (v < 0 ? colors.expense : v > 0 ? colors.income : colors.text);
+
 /** Cambia el color principal. Las pantallas lo toman al volver a pintarse (la raíz las vuelve a montar). */
 export function applyAccent(accent: Accent) {
   const a = ACCENTS[accent];

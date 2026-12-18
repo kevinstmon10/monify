@@ -3,13 +3,13 @@ import { useState } from "react";
 import { KeyboardAvoidingView } from "react-native";
 import { BANKS, findBrand } from "@core/brands";
 import { accountsRepo } from "@core/services/finance";
-import type { AccountType } from "@core/types/finance";
+import type { Account, AccountType } from "@core/types/finance";
 import { isDebtAccount } from "@core/utils/debts";
 import { amountInput, toMinorUnits } from "@core/utils/money";
 import { useFinance } from "../finance";
 import { useWalletCards } from "../prefs";
 import { db } from "../lib/firebase";
-import { AmountField, Button, Chips, Field, Screen, SelectField, showSaveError } from "../ui";
+import { AmountField, Button, Chips, Field, Label, Screen, SelectField, showSaveError } from "../ui";
 import { ACCOUNT_ICON } from "../rows";
 
 const TYPES: AccountType[] = ["cash", "bank", "credit_card", "loan", "savings", "investment", "other"];
@@ -27,6 +27,7 @@ export default function AccountForm() {
   const [limit, setLimit] = useState(editing?.creditLimit !== undefined ? amountInput(editing.creditLimit, numLocale) : "");
   const [walletCard, setWalletCard] = useState(editing?.walletCard ?? "");
   const [last4, setLast4] = useState(editing?.cardLast4 ?? "");
+  const [network, setNetwork] = useState<"" | NonNullable<Account["cardNetwork"]>>(editing?.cardNetwork ?? "");
   const seenCards = useWalletCards().filter((c) => !accounts.some((a) => a.id !== editing?.id && a.walletCard?.trim().toLowerCase() === c.toLowerCase()));
   const [statementDay, setStatementDay] = useState(editing?.statementDay ? String(editing.statementDay) : "");
   const [dueDay, setDueDay] = useState(editing?.dueDay ? String(editing.dueDay) : "");
@@ -83,16 +84,18 @@ export default function AccountForm() {
       const bankId = type === "cash" ? "" : bank;
       const wallet = type === "cash" ? "" : walletCard.trim().slice(0, 60);
       const digits = type === "cash" ? "" : last4.trim();
+      const net = type === "cash" ? "" : network;
       const data = {
         name: name.trim(),
         type,
         ...(bankId ? { bank: bankId } : {}),
         ...(wallet ? { walletCard: wallet } : {}),
         ...(digits ? { cardLast4: digits } : {}),
+        ...(net ? { cardNetwork: net } : {}),
         initialBalance: minor!,
         ...(editing ? extra : Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== null))),
       };
-      if (editing) await accountsRepo.update(db, uid, editing.id, { ...data, ...(!bankId && editing.bank ? { bank: null } : {}), ...(!wallet && editing.walletCard ? { walletCard: null } : {}), ...(!digits && editing.cardLast4 ? { cardLast4: null } : {}) });
+      if (editing) await accountsRepo.update(db, uid, editing.id, { ...data, ...(!bankId && editing.bank ? { bank: null } : {}), ...(!wallet && editing.walletCard ? { walletCard: null } : {}), ...(!digits && editing.cardLast4 ? { cardLast4: null } : {}), ...(!net && editing.cardNetwork ? { cardNetwork: null } : {}) });
       else await accountsRepo.create(db, uid, { ...data, currency, archived: false });
       router.back();
     } catch (e) {
@@ -166,6 +169,17 @@ export default function AccountForm() {
               placeholder={t("common.optional")}
               help={t("accounts.last4Help")}
               error={err.last4 ? t("accounts.last4Invalid") : undefined}
+            />
+            <Label>{t("accounts.network")}</Label>
+            <Chips
+              items={[
+                { value: "", label: t("accounts.networkNone") },
+                { value: "visa", label: "Visa" },
+                { value: "mastercard", label: "Mastercard" },
+                { value: "amex", label: "American Express" },
+              ]}
+              value={network}
+              onChange={setNetwork}
             />
           </>
         )}

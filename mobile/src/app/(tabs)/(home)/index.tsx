@@ -2,7 +2,7 @@ import * as Haptics from "expo-haptics";
 import { router, Stack } from "expo-router";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Animated, PanResponder, Pressable, Text, View, type GestureResponderEvent, type LayoutRectangle } from "react-native";
-import { colors } from "../../../theme";
+import { colors, hex } from "../../../theme";
 import type { DashboardWidget } from "@core/types/dashboard";
 import { updateDashboard } from "@core/services/users";
 import { DEFAULT_DASHBOARD } from "@core/utils/charts";
@@ -13,18 +13,22 @@ import { useFinance } from "../../../finance";
 import { db } from "../../../lib/firebase";
 import { InsightsCard } from "../../../insights";
 import { setPref, useRecapClosed } from "../../../prefs";
-import { Button, Card, CardFill, cap, HeaderButton, Icon, Muted, Screen, showSaveError, Stat } from "../../../ui";
-import { Invites, Notices, PendingSavings, Widget } from "../../../widgets";
+import { actionSheet, Button, Card, CardFill, cap, HeaderButton, Icon, Muted, Screen, showSaveError, Stat } from "../../../ui";
+import { Invites, Notices, PendingSavings, useMonthBalance, Widget, widgetTitle } from "../../../widgets";
+import { AS_CUSTOM, setDraft } from "../../../dashboardDraft";
+import type { MessageKey } from "@core/i18n";
+
+const SIZES = ["small", "medium", "large"] as const;
 
 export default function Home() {
-  const { profile, loading, me, t, offline, hidden } = useFinance();
+  const { profile, loading, t, offline, hidden } = useFinance();
   const widgets = profile?.dashboard ?? DEFAULT_DASHBOARD;
   const [dragging, setDragging] = useState(false);
   return (
     <>
       <Stack.Screen
         options={{
-          title: t("dashboard.hello", { name: me.name.split(" ")[0] }),
+          title: t("nav.dashboard"),
           headerLeft: () => <HeaderButton icon={hidden ? "visibility-off" : "visibility"} label={t(hidden ? "device.showAmounts" : "device.hideAmounts")} onPress={() => void setPref("hidden", !hidden)} />,
           headerRight: () => (
             <View style={{ flexDirection: "row", gap: 16 }}>
@@ -41,7 +45,7 @@ export default function Home() {
             <Text style={{ color: colors.warning, fontSize: 13, fontWeight: "500" }}>{t("device.offline")}</Text>
           </View>
         )}
-        {!loading && <SafeToSpendCard />}
+        {!loading && <HeroCard />}
         {!loading && <InsightsCard />}
         {!loading && <MonthRecap />}
         <Invites />
@@ -58,14 +62,25 @@ export default function Home() {
   );
 }
 
-/** "Puedes gastar hoy": lo libre del mes repartido entre los días que faltan. Al tocarlo explica el cálculo. */
-function SafeToSpendCard() {
+/**
+ * Tarjeta principal: "Puedes gastar hoy" en grande y, debajo, el balance del mes. Al tocarla explica el cálculo.
+ * Va en el color principal; el texto usa `onPrimary` (≥4.5:1 en los dos temas).
+ */
+function HeroCard() {
   const { accounts, transactions, recurring, savings, budgets, categories, money, t, locale } = useFinance();
   const r = useMemo(() => safeToSpend(accounts, transactions, recurring, savings, undefined, { budgets, categories }), [accounts, transactions, recurring, savings, budgets, categories]);
+  const m = useMonthBalance();
   const over = r.leftToday < 0;
   const until = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(r.until);
+  const [now] = useState(() => Date.now());
+  const month = new Intl.DateTimeFormat(locale, { month: "long" }).format(now);
+  const fg = colors.onPrimary;
+  const soft = { color: fg, opacity: 0.85, fontSize: 14 } as const;
+  const help = over ? t("today.overHelp", { perDay: money(r.perDay) }) : r.spentToday ? t("today.spent", { spent: money(r.spentToday), perDay: money(r.perDay) }) : t(r.toPayday ? "today.perDayPayday" : "today.perDay", { days: r.daysLeft, date: until });
   return (
-    <Card
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint={t("today.how")}
       onPress={() =>
         Alert.alert(
           t("today.how"),
@@ -81,17 +96,41 @@ function SafeToSpendCard() {
           }),
         )
       }
+      style={({ pressed }) => ({ backgroundColor: colors.primary, borderRadius: 24, borderCurve: "continuous", padding: 20, gap: 6, overflow: "hidden", transform: [{ scale: pressed ? 0.985 : 1 }] })}
     >
-      <Muted style={{ fontSize: 13 }}>{over ? t("today.overTitle") : t("today.title")}</Muted>
-      <Text style={{ fontSize: 30, fontWeight: "700", color: over ? colors.expense : colors.income }} adjustsFontSizeToFit numberOfLines={1}>
+      <View pointerEvents="none" style={{ position: "absolute", width: 240, height: 240, borderRadius: 120, right: -80, top: -110, backgroundColor: "rgba(255,255,255,0.10)" }} />
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Text style={{ ...soft, fontWeight: "600" }}>{over ? t("today.overTitle") : t("today.title")}</Text>
+        <Icon name="info-outline" size={20} color={fg} />
+      </View>
+      <Text style={{ color: fg, fontSize: 40, fontWeight: "800", letterSpacing: -1, fontVariant: ["tabular-nums"] }} adjustsFontSizeToFit numberOfLines={1}>
         {over ? "−" : ""}
         {money(Math.abs(r.leftToday))}
       </Text>
-      <Muted style={{ fontSize: 13 }}>
-        {over ? t("today.overHelp", { perDay: money(r.perDay) }) : r.spentToday ? t("today.spent", { spent: money(r.spentToday), perDay: money(r.perDay) }) : t(r.toPayday ? "today.perDayPayday" : "today.perDay", { days: r.daysLeft, date: until })}
-      </Muted>
-      <Text style={{ fontSize: 13, color: colors.primary, fontWeight: "500" }}>{t("today.how")}</Text>
-    </Card>
+      <Text style={soft}>{help}</Text>
+      <View style={{ height: 1, backgroundColor: fg, opacity: 0.2, marginVertical: 10 }} />
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        <Text style={{ ...soft, fontWeight: "600" }}>{t("dashboard.balanceOf", { month })}</Text>
+        {/* Etiqueta blanca: verde/rojo (tonos claros fijos) se leen sobre el color principal en los dos temas. */}
+        <View style={{ flexShrink: 1, backgroundColor: "#FFFFFF", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 2 }}>
+          <Text style={{ color: m.net < 0 ? hex("expense", false) : m.net > 0 ? hex("income", false) : "#0F172A", fontSize: 22, fontWeight: "700", fontVariant: ["tabular-nums"] }} adjustsFontSizeToFit numberOfLines={1}>
+            {m.net < 0 ? "−" : ""}
+            {money(Math.abs(m.net))}
+          </Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: "row", gap: 16, flexWrap: "wrap" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }} accessible accessibilityLabel={`${t("dashboard.income")} ${money(m.income)}`}>
+          <Icon name="south-west" size={16} color={fg} />
+          <Text style={{ ...soft, fontVariant: ["tabular-nums"] }}>{money(m.income)}</Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }} accessible accessibilityLabel={`${t("dashboard.expenses")} ${money(m.expense)}`}>
+          <Icon name="north-east" size={16} color={fg} />
+          <Text style={{ ...soft, fontVariant: ["tabular-nums"] }}>{money(m.expense)}</Text>
+        </View>
+      </View>
+      {m.apart > 0 && <Text style={{ ...soft, fontSize: 13 }}>{t("dashboard.withoutSeparate", { amount: money(m.apart) })}</Text>}
+    </Pressable>
   );
 }
 
@@ -214,13 +253,47 @@ function WidgetGrid({ widgets, onDragging }: { widgets: DashboardWidget[]; onDra
     const now = layouts.current.get(d.id) ?? d.start;
     pan.setValue({ x: d.start.x + dx - now.x, y: d.start.y + dy - now.y });
   };
-  const end = () => {
+  /** Menú al mantener presionada una tarjeta sin moverla: editar, tamaño o quitar. Se guarda al momento. */
+  const menu = (w: DashboardWidget) => {
+    const save = (next: DashboardWidget[]) => {
+      setLocal({ base: widgets, list: next });
+      updateDashboard(db, uid, next).catch((e: unknown) => {
+        setLocal(null);
+        showSaveError(e, t);
+      });
+    };
+    const cur = listRef.current;
+    const editable = w.type === "custom" || w.type === "stat" || !!AS_CUSTOM[w.type];
+    const size = w.size === "wide" ? "medium" : w.size;
+    actionSheet(widgetTitle(w, t), [
+      ...(editable
+        ? [{
+            label: w.type === "stat" || w.type === "custom" ? t("widgets.editCard") : t("widgets.changeChart"),
+            onPress: () => {
+              setDraft(cur);
+              router.push({ pathname: "/widget-form", params: { kind: w.type === "stat" ? "stat" : "custom", id: w.id, save: "1" } });
+            },
+          }]
+        : []),
+      ...SIZES.filter((x) => x !== size).map((x) => ({
+        label: t("widgets.sizeTo", { size: t(`widgets.mobileSize.${x}` as MessageKey) }),
+        onPress: () => save(cur.map((o) => (o.id === w.id ? { ...o, size: x } : o))),
+      })),
+      { label: t("dashboard.edit"), onPress: () => router.push("/dashboard-edit") },
+      { label: t("widgets.remove"), destructive: true, onPress: () => save(cur.filter((o) => o.id !== w.id)) },
+    ], t("common.cancel"));
+  };
+  const end = (moved: boolean) => {
     if (!drag.current) return;
+    const { id } = drag.current;
     drag.current = null;
     onDragging(false);
     // Sin driver nativo: al soltar la tarjeta, una transformación nativa quedaría pegada a la vista.
     Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: false, speed: 30 }).start(() => setActiveId((id) => (drag.current ? id : null)));
     const order = listRef.current;
+    const held = order.find((w) => w.id === id);
+    // Levantada y soltada sin moverla: en vez de arrastrar, abre su menú.
+    if (!moved && held) return menu(held);
     if (order.some((w, i) => w.id !== widgets[i]?.id)) {
       updateDashboard(db, uid, order).catch((e: unknown) => {
         setLocal(null);
@@ -231,17 +304,19 @@ function WidgetGrid({ widgets, onDragging }: { widgets: DashboardWidget[]; onDra
 
   // Una "Mitad" sin pareja en su fila ocupa todo el ancho para no dejar un hueco; al arrastrar vuelve a la mitad
   // y el hueco queda libre para soltar otra ahí.
+  // El balance del mes ya va en la tarjeta principal: "summary" no se dibuja aquí, pero se conserva en el orden (la web la usa).
+  const shown = list.filter((w) => w.type !== "summary");
   const paired = new Set<string>();
-  for (let i = 0; i < list.length; i++)
-    if (list[i].size === "small" && list[i + 1]?.size === "small") {
-      paired.add(list[i].id);
-      paired.add(list[i + 1].id);
+  for (let i = 0; i < shown.length; i++)
+    if (shown[i].size === "small" && shown[i + 1]?.size === "small") {
+      paired.add(shown[i].id);
+      paired.add(shown[i + 1].id);
       i++;
     }
 
   return (
     <View onLayout={(e) => (rowWidth.current = e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
-      {list.map((w) => (
+      {shown.map((w) => (
         <DraggableCard
           key={w.id}
           active={activeId === w.id}
@@ -262,27 +337,30 @@ function WidgetGrid({ widgets, onDragging }: { widgets: DashboardWidget[]; onDra
   );
 }
 
-function DraggableCard({ children, active, pan, width, onLayout, onStart, onMove, onEnd }: { children: ReactNode; active: boolean; pan: Animated.ValueXY; width: `${number}%`; onLayout: (r: LayoutRectangle) => void; onStart: () => void; onMove: (dx: number, dy: number) => void; onEnd: () => void }) {
+function DraggableCard({ children, active, pan, width, onLayout, onStart, onMove, onEnd }: { children: ReactNode; active: boolean; pan: Animated.ValueXY; width: `${number}%`; onLayout: (r: LayoutRectangle) => void; onStart: () => void; onMove: (dx: number, dy: number) => void; onEnd: (moved: boolean) => void }) {
   // Callbacks al día para el PanResponder, que se crea una sola vez.
   const cb = useRef({ onStart, onMove, onEnd });
   useLayoutEffect(() => {
     cb.current = { onStart, onMove, onEnd };
   });
-  const hold = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number; on: boolean }>({ x: 0, y: 0, on: false });
+  const hold = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number; on: boolean; moved?: boolean }>({ x: 0, y: 0, on: false });
   const cancelHold = () => clearTimeout(hold.current.timer);
   const [responder] = useState(() =>
     PanResponder.create({
       // Solo se apropia del toque cuando la tarjeta ya se levantó: los toques y el desplazamiento normales siguen igual.
       onMoveShouldSetPanResponderCapture: () => hold.current.on,
       onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_, g) => cb.current.onMove(g.dx, g.dy),
+      onPanResponderMove: (_, g) => {
+        if (Math.hypot(g.dx, g.dy) > 8) hold.current.moved = true;
+        cb.current.onMove(g.dx, g.dy);
+      },
       onPanResponderRelease: () => finish(),
       onPanResponderTerminate: () => finish(),
     }),
   );
   function finish() {
     clearTimeout(hold.current.timer);
-    if (hold.current.on) cb.current.onEnd();
+    if (hold.current.on) cb.current.onEnd(!!hold.current.moved);
     hold.current.on = false;
   }
   const touchStart = (e: GestureResponderEvent) => {

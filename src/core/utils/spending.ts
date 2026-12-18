@@ -9,6 +9,21 @@ import { upcomingSavings } from "./savings";
 /** Cuentas con dinero disponible para gastar: efectivo, banco y "otra". */
 export const isSpendable = (a: Pick<Account, "type" | "archived">) => !a.archived && (a.type === "cash" || a.type === "bank" || a.type === "other");
 
+/**
+ * ¿El gasto sale de un presupuesto "aparte"? Si está ligado a un presupuesto, cuenta ese; si no, el de su categoría
+ * (o de su categoría principal). Esos gastos no restan de "Puedes gastar hoy" ni del balance del mes.
+ */
+export function separateExpense(budgets: Budget[], categories: Category[]): (t: Pick<Transaction, "type" | "budgetId" | "categoryId">) => boolean {
+  const ids = new Set<string>();
+  const cats = new Set<string>();
+  for (const b of budgets) {
+    if (!b.separate) continue;
+    ids.add(b.id);
+    categoryWithChildren(b.categoryId, categories).forEach((c) => cats.add(c));
+  }
+  return (t) => t.type === "expense" && (t.budgetId ? ids.has(t.budgetId) : !!t.categoryId && cats.has(t.categoryId));
+}
+
 export interface SafeToSpend {
   /** Dinero hoy en cuentas para gastar. */
   cash: number;
@@ -99,18 +114,11 @@ export function safeToSpend(
   // Presupuestos aparte: lo que les queda este mes no es para el día a día, y sus gastos salen de ahí.
   // shortcut: solo se aparta lo del mes en curso, aunque el periodo cruce al siguiente; si molesta, sumar el mes siguiente.
   let reserved = 0;
-  const separate = new Set<string>();
-  const separateBudgets = new Set<string>();
-  for (const b of budgets) {
-    if (!b.separate) continue;
-    separateBudgets.add(b.id);
-    const ids = categoryWithChildren(b.categoryId, categories);
-    ids.forEach((id) => separate.add(id));
-    reserved += Math.max(0, budgetProgress(b, txs, startOfMonth(now), ids).remaining);
-  }
+  for (const b of budgets) if (b.separate) reserved += Math.max(0, budgetProgress(b, txs, startOfMonth(now), categoryWithChildren(b.categoryId, categories)).remaining);
+  const isSeparate = separateExpense(budgets, categories);
 
   const spentToday = txs
-    .filter((t) => t.type === "expense" && t.date >= today && t.date <= now && spendable.has(t.accountId) && !t.recurringId && !t.notDaily && !(t.budgetId ? separateBudgets.has(t.budgetId) : t.categoryId && separate.has(t.categoryId)))
+    .filter((t) => t.type === "expense" && t.date >= today && t.date <= now && spendable.has(t.accountId) && !t.recurringId && !t.notDaily && !isSeparate(t))
     .reduce((s, t) => s + t.amount, 0);
   const daysLeft = Math.round((startOfDay(end) - today) / DAY) + 1;
   const perDay = Math.max(0, Math.floor((cash + spentToday + incoming - committed - reserved) / daysLeft));

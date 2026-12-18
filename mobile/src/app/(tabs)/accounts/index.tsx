@@ -8,9 +8,38 @@ import { isDebtAccount, nextPayment } from "@core/utils/debts";
 import { accountBalances, accountInUse } from "@core/utils/money";
 import { useFinance } from "../../../finance";
 import { db } from "../../../lib/firebase";
-import { AccountIcon } from "../../../rows";
-import { colors } from "../../../theme";
-import { actionSheet, Big, Button, Card, confirm, Empty, HeaderButton, Icon, ListCard, Muted, Progress, Row, Screen, SectionHeader, showSaveError, Stat } from "../../../ui";
+import { accountBrand } from "@core/brands";
+import { ACCOUNT_ICON } from "../../../rows";
+import { colors, hex, signColor } from "../../../theme";
+import { actionSheet, Big, BrandIcon, Button, Card, confirm, Empty, HeaderButton, Icon, type IconName, Muted, Screen, SectionHeader, showSaveError, Stat } from "../../../ui";
+
+const NETWORK_NAME = { visa: "Visa", mastercard: "Mastercard", amex: "American Express" } as const;
+
+/** Marca de la red dibujada con formas y texto (sin logotipos con licencia). */
+function NetworkMark({ network, color }: { network: NonNullable<Account["cardNetwork"]>; color: string }) {
+  if (network === "mastercard")
+    return (
+      <View style={{ flexDirection: "row" }}>
+        <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: "#EB001B" }} />
+        <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: "#F79E1B", marginLeft: -10, opacity: 0.9 }} />
+      </View>
+    );
+  return (
+    <Text style={{ color, fontSize: network === "visa" ? 22 : 15, fontWeight: "900", fontStyle: network === "visa" ? "italic" : "normal", letterSpacing: network === "visa" ? 0.5 : 1 }}>
+      {network === "visa" ? "VISA" : "AMEX"}
+    </Text>
+  );
+}
+
+const CARD_BG: Record<Account["type"], string> = {
+  cash: "#065F46",
+  bank: "#1E3A8A",
+  credit_card: "#1F2937",
+  loan: "#7C2D12",
+  savings: "#115E59",
+  investment: "#4C1D95",
+  other: "#334155",
+};
 
 
 export default function Accounts() {
@@ -57,6 +86,7 @@ export default function Accounts() {
     const owed = Math.max(0, -bal);
     const pay = nextPayment(a, bal, transactions);
     const shareInfo = a.sharedId ? sharedAccounts.find((s) => s.id === a.sharedId) : undefined;
+    const brand = a.sharedId ? undefined : accountBrand(a);
     const others = shareInfo ? Object.entries(shareInfo.memberNames).filter(([id]) => id !== uid).map(([, n]) => n) : [];
     const sub = a.sharedId
       ? others.length
@@ -64,28 +94,66 @@ export default function Accounts() {
         : shareInfo?.invites.length
           ? t("shared.waiting", { n: shareInfo.invites.length })
           : t("shared.alone")
-      : `${t(`accounts.type.${a.type}`)}${pay ? ` · ${pay.overdue ? t("debts.overdue") : t("debts.payAmountBy", { amount: money(pay.amount), date: dayFmt.format(pay.date) })}` : ""}${!isDebtAccount(a) && a.interestRate ? ` · ${t("accounts.yieldShort", { rate: a.interestRate })}` : ""}`;
+      : `${brand?.name ?? t(`accounts.type.${a.type}`)}${pay ? ` · ${pay.overdue ? t("debts.overdue") : t("debts.payAmountBy", { amount: money(pay.amount), date: dayFmt.format(pay.date) })}` : ""}${!isDebtAccount(a) && a.interestRate ? ` · ${t("accounts.yieldShort", { rate: a.interestRate })}` : ""}`;
+    // Fondo de la marca del banco; sin marca, un tono oscuro por tipo (texto blanco a más de 7:1).
+    const bg = brand?.color ?? (a.sharedId ? "#4C1D95" : CARD_BG[a.type]);
+    const fg = brand?.fg ?? "#FFFFFF";
+    const limit = a.type === "credit_card" && a.creditLimit ? a.creditLimit : 0;
     return (
-      <Row
+      <Pressable
         key={a.id}
-        last={i === list.length - 1}
-        dim={a.archived}
+        accessibilityRole="button"
+        accessibilityLabel={[a.name, a.cardNetwork && NETWORK_NAME[a.cardNetwork], a.cardLast4 && t("accounts.endingIn", { digits: a.cardLast4 }), money(bal), sub].filter(Boolean).join(", ")}
         onPress={() => (a.sharedId ? router.push({ pathname: "/shared-manage", params: { id: a.sharedId } }) : menu(a))}
-        left={<AccountIcon account={a} />}
-        title={a.name}
-        subtitle={
-          <View style={{ gap: 4 }}>
-            <Text style={{ fontSize: 13, color: colors.muted }}>{sub}</Text>
-            {a.type === "credit_card" && a.creditLimit ? (
-              <>
-                <Progress ratio={owed / a.creditLimit} height={6} color={owed / a.creditLimit > 0.8 ? colors.expense : owed / a.creditLimit > 0.3 ? colors.warning : colors.primary} />
-                <Text style={{ fontSize: 12, color: colors.muted }}>{t("debts.available", { amount: money(Math.max(0, a.creditLimit + bal)), limit: money(a.creditLimit) })}</Text>
-              </>
-            ) : null}
+        style={({ pressed }) => ({
+          aspectRatio: 1.75,
+          borderRadius: 20,
+          padding: 20,
+          backgroundColor: bg,
+          overflow: "hidden",
+          justifyContent: "space-between",
+          opacity: a.archived ? 0.55 : 1,
+          transform: [{ scale: pressed ? 0.98 : 1 }],
+          shadowColor: "#000",
+          shadowOpacity: 0.18,
+          shadowRadius: 10,
+          shadowOffset: { width: 0, height: 4 },
+        })}
+      >
+        {/* Velo oscuro sobre colores de marca claros (rojo Santander…): el texto chico pasa de 4.5:1. */}
+        {brand && !brand.fg ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.14)" }} /> : null}
+        {/* Brillo decorativo, como el de una tarjeta física. */}
+        <View pointerEvents="none" style={{ position: "absolute", width: 260, height: 260, borderRadius: 130, right: -90, top: -120, backgroundColor: "rgba(255,255,255,0.10)" }} />
+        <View pointerEvents="none" style={{ position: "absolute", width: 200, height: 200, borderRadius: 100, right: 20, bottom: -140, backgroundColor: "rgba(255,255,255,0.06)" }} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          {brand ? <BrandIcon brand={brand} size={36} /> : <Icon name={(a.sharedId ? "group" : ACCOUNT_ICON[a.type].replace(/_/g, "-")) as IconName} size={30} color={fg} />}
+          <Text style={{ flex: 1, color: fg, fontSize: 17, fontWeight: "700" }} numberOfLines={1}>
+            {a.name}
+          </Text>
+          {a.cardNetwork ? <NetworkMark network={a.cardNetwork} color={fg} /> : null}
+        </View>
+        <View style={{ gap: 6 }}>
+          {/* Saldo en una etiqueta blanca: verde/rojo se leen sobre cualquier color de banco (tonos claros fijos, 4.5:1+). */}
+          <View style={{ alignSelf: "flex-start", maxWidth: "100%", backgroundColor: "#FFFFFF", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 2 }}>
+            <Text style={{ color: bal < 0 ? hex("expense", false) : bal > 0 ? hex("income", false) : "#0F172A", fontSize: 28, fontWeight: "700", letterSpacing: -0.5, fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>
+              {money(bal)}
+            </Text>
           </View>
-        }
-        right={<Text style={{ fontWeight: "600", fontSize: 16, color: bal < 0 ? colors.expense : colors.text, fontVariant: ["tabular-nums"] }}>{money(bal)}</Text>}
-      />
+          {a.cardLast4 ? (
+            <Text style={{ color: fg, opacity: 0.9, fontSize: 16, fontWeight: "600", letterSpacing: 2, fontVariant: ["tabular-nums"] }}>
+              •••• •••• •••• {a.cardLast4}
+            </Text>
+          ) : null}
+          {limit ? (
+            <View style={{ height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.28)", overflow: "hidden" }}>
+              <View style={{ width: `${Math.min(1, owed / limit) * 100}%`, height: 6, borderRadius: 3, backgroundColor: fg }} />
+            </View>
+          ) : null}
+          <Text style={{ color: fg, opacity: 0.9, fontSize: 13 }} numberOfLines={2}>
+            {limit ? `${sub} · ${t("debts.available", { amount: money(Math.max(0, limit + bal)), limit: money(limit) })}` : sub}
+          </Text>
+        </View>
+      </Pressable>
     );
   };
 
@@ -100,7 +168,7 @@ export default function Accounts() {
       <Screen>
         <Card>
           <Muted>{t("accounts.total")}</Muted>
-          <Big color={total < 0 ? colors.expense : colors.text}>{money(total)}</Big>
+          <Big color={signColor(total)}>{money(total)}</Big>
           {yieldPerMonth > 0 && (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <Icon name="trending-up" size={16} color={colors.income} />
@@ -132,8 +200,8 @@ export default function Accounts() {
             .filter((g) => g.list.length)
             .map((g) => (
               <View key={g.title} style={{ gap: 8 }}>
-                <SectionHeader title={g.title} right={<Text style={{ fontSize: 13, fontWeight: "600", color: colors.muted, fontVariant: ["tabular-nums"] }}>{money(sum(g.list))}</Text>} />
-                <ListCard>{g.list.map(row)}</ListCard>
+                <SectionHeader title={g.title} right={<Text style={{ fontSize: 13, fontWeight: "600", color: signColor(sum(g.list)), fontVariant: ["tabular-nums"] }}>{money(sum(g.list))}</Text>} />
+                <View style={{ gap: 12 }}>{g.list.map(row)}</View>
               </View>
             ))
         )}
@@ -153,7 +221,7 @@ export default function Accounts() {
               <Button small kind="secondary" icon="group-add" label={t("shared.new")} onPress={() => router.push("/shared-form")} />
             </Card>
           ) : (
-            <ListCard>{shared.map(row)}</ListCard>
+            <View style={{ gap: 12 }}>{shared.map(row)}</View>
           )}
         </View>
 
@@ -169,7 +237,7 @@ export default function Accounts() {
               <Text style={{ color: colors.primary, fontWeight: "600" }}>{t(showArchived ? "accounts.hideArchived" : "accounts.showArchived", { n: archived.length })}</Text>
               <Icon name={showArchived ? "expand-less" : "expand-more"} size={20} color={colors.primary} />
             </Pressable>
-            {showArchived && <ListCard>{archived.map(row)}</ListCard>}
+            {showArchived && <View style={{ gap: 12 }}>{archived.map(row)}</View>}
           </>
         )}
       </Screen>

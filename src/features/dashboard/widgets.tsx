@@ -17,6 +17,7 @@ import { categoryPath, categoryWithChildren } from "@core/utils/categories";
 import { cumulativeDaily } from "@core/utils/charts";
 import { addMonths, startOfMonth } from "@core/utils/dates";
 import { accountBalances, budgetProgress, fromMinorUnits, inMonth, summarize } from "@core/utils/money";
+import { separateExpense } from "@core/utils/spending";
 import { CategoryAvatar } from "@/components/ui/CategoryAvatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useFinance } from "@/features/data/FinanceDataProvider";
@@ -86,8 +87,12 @@ function useMonthItems() {
 
 function SummaryWidget() {
   const { t, locale } = usePreferences();
-  const { loading, money } = useFinance();
-  const { income, expense, net } = summarize(useMonthItems());
+  const { loading, money, budgets, categories } = useFinance();
+  const items = useMonthItems();
+  // Los gastos de presupuestos "aparte" salen de dinero ya apartado: no cuentan en el balance del mes.
+  const isSeparate = useMemo(() => separateExpense(budgets, categories), [budgets, categories]);
+  const { income, expense, net } = summarize(items.filter((x) => !isSeparate(x)));
+  const apart = items.filter(isSeparate).reduce((sum, x) => sum + x.amount, 0);
   const month = new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date());
   return (
     <Box
@@ -114,6 +119,11 @@ function SummaryWidget() {
         <Typography sx={{ mt: 0.5, fontSize: { xs: "2rem", sm: "2.25rem" }, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.15 }}>
           {loading ? <Skeleton width={180} sx={{ bgcolor: "rgba(255,255,255,0.15)" }} /> : `${net < 0 ? "−" : ""}${money(Math.abs(net))}`}
         </Typography>
+        {apart > 0 && (
+          <Typography variant="caption" sx={{ color: "#C7F2DE", display: "block", mt: 0.5 }}>
+            {t("dashboard.withoutSeparate", { amount: money(apart) })}
+          </Typography>
+        )}
       </Box>
       <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
         <SummaryPill label={t("dashboard.income")} value={money(income)} icon={<ArrowUpwardRounded sx={{ fontSize: 16 }} />} color="#C7F2DE" loading={loading} />

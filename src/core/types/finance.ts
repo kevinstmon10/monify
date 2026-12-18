@@ -83,6 +83,8 @@ export interface Account {
   walletCard?: string;
   /** Últimos 4 dígitos de la tarjeta o cuenta: los avisos del banco (SMS o correo) con esos dígitos se anotan aquí. */
   cardLast4?: string;
+  /** Red de la tarjeta, para mostrarla en la lista de cuentas. */
+  cardNetwork?: "visa" | "mastercard" | "amex";
   /** Solo en cuentas compartidas (no se guarda: viene de `shared/{id}`). */
   sharedId?: string;
   sharedOwnerName?: string;

@@ -4,7 +4,7 @@ import { Text } from "react-native";
 import { netWorthHistory, pendingInstallments } from "@core/utils/networth";
 import { LineChart } from "../../../charts";
 import { useFinance } from "../../../finance";
-import { colors } from "../../../theme";
+import { colors, signColor } from "../../../theme";
 import { Big, Card, Chips, KV, Muted, Screen, Title } from "../../../ui";
 
 /** Patrimonio: lo que tienes menos lo que debes, mes a mes. */
@@ -26,7 +26,7 @@ export default function NetWorth() {
       <Screen>
         <Card>
           <Muted>{t("nw.net")}</Muted>
-          <Big color={net < 0 ? colors.expense : colors.text}>{money(net)}</Big>
+          <Big color={signColor(net)}>{money(net)}</Big>
           {prev && (
             <Text style={{ color: change < 0 ? colors.expense : colors.income, fontSize: 14 }}>
               {t(change < 0 ? "nw.down" : "nw.up", { amount: money(Math.abs(change)) })}

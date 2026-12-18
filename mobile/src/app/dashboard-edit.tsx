@@ -3,32 +3,14 @@ import { useState } from "react";
 import { Pressable, Text, View, type ColorValue } from "react-native";
 import type { MessageKey } from "@core/i18n";
 import { updateDashboard } from "@core/services/users";
-import type { DashboardWidget, WidgetSize, WidgetType } from "@core/types/dashboard";
+import type { DashboardWidget, WidgetSize } from "@core/types/dashboard";
 import { DEFAULT_DASHBOARD, newWidgetId, WIDGET_DEFAULT_SIZE } from "@core/utils/charts";
-import { AS_CUSTOM, setDraft, useDraft } from "../dashboardDraft";
+import { AS_CUSTOM, META, type Preset, setDraft, useDraft } from "../dashboardDraft";
 import { useFinance } from "../finance";
 import { db } from "../lib/firebase";
 import { colors } from "../theme";
 import { actionSheet, Button, Card, Chips, Help, Icon, type IconName, Screen, showSaveError } from "../ui";
-import { chartTitle, statTitle } from "../widgets";
-
-type Preset = Exclude<WidgetType, "custom" | "stat">;
-
-/** Icono y nombre de cada tarjeta predefinida (mismo catálogo que la web). */
-const META: Record<Preset, { icon: IconName; title: MessageKey }> = {
-  summary: { icon: "dashboard", title: "widgets.summary" },
-  byCategory: { icon: "donut-large", title: "dashboard.byCategory" },
-  trend: { icon: "bar-chart", title: "dashboard.trend" },
-  recent: { icon: "receipt-long", title: "dashboard.recent" },
-  balances: { icon: "account-balance-wallet", title: "widgets.balances" },
-  budgets: { icon: "pie-chart", title: "nav.budgets" },
-  upcoming: { icon: "event-repeat", title: "widgets.upcoming" },
-  topExpenses: { icon: "trending-down", title: "widgets.topExpenses" },
-  dailySpending: { icon: "show-chart", title: "widgets.dailySpending" },
-  upcomingSavings: { icon: "savings", title: "widgets.upcomingSavings" },
-  netWorth: { icon: "trending-up", title: "reports.netWorth" },
-  projection: { icon: "query-stats", title: "reports.projection" },
-};
+import { widgetTitle } from "../widgets";
 
 const SIZES: WidgetSize[] = ["small", "medium", "large"];
 
@@ -47,7 +29,7 @@ export default function DashboardEdit() {
       [next[i], next[i + by]] = [next[i + by], next[i]];
       return next;
     });
-  const title = (w: DashboardWidget) => (w.type === "custom" ? (w.custom ? chartTitle(w.custom, t) : "") : w.type === "stat" ? (w.stat ? statTitle(w.stat, t) : "") : t(META[w.type].title));
+  const title = (w: DashboardWidget) => widgetTitle(w, t);
   const icon = (w: DashboardWidget): IconName => (w.type === "custom" ? "insert-chart" : w.type === "stat" ? "numbers" : META[w.type].icon);
 
   function add() {

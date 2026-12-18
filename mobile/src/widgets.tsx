@@ -10,14 +10,17 @@ import { categoryWithChildren, rootCategoryId } from "@core/utils/categories";
 import { computeCustomChart, computeStat, cumulativeDaily, statDelta, statUpIsGood } from "@core/utils/charts";
 import { addMonths, startOfMonth } from "@core/utils/dates";
 import { accountBalances, budgetProgress, expenseByCategory, inMonth, monthlyTotals, summarize } from "@core/utils/money";
+import { separateExpense } from "@core/utils/spending";
 import { monthEndProjection, netWorthSeries } from "@core/utils/reports";
 import { upcomingSavings, visiblePending } from "@core/utils/savings";
 import { BarChart, Donut, HBars, LineChart, sliceColor, type Slice } from "./charts";
+import { META } from "./dashboardDraft";
 import { useFinance } from "./finance";
 import { db } from "./lib/firebase";
 import { TxRow } from "./rows";
-import { colors, lines } from "./theme";
-import { actionSheet, Big, Button, Card, CardFill, CatIcon, Empty, Icon, KV, ListCard, Muted, Progress, Row, showSaveError, Stat } from "./ui";
+import { colors, signColor, lines } from "./theme";
+import { findBrand, SUBSCRIPTIONS } from "@core/brands";
+import { actionSheet, Big, BrandIcon, Button, Card, CardFill, CatIcon, Empty, Icon, KV, ListCard, Muted, Progress, Row, showSaveError, Stat } from "./ui";
 
 export function WidgetCard({ title, action, children, padded = true }: { title: string; action?: { label: string; onPress: () => void }; children: ReactNode; padded?: boolean }) {
   const small = useContext(SizeCtx) === "small";
@@ -50,18 +53,30 @@ const useMonthTxs = () => {
 
 const monthShort = (locale: string, ms: number) => new Intl.DateTimeFormat(locale, { month: "short" }).format(ms).replace(".", "");
 
+/** Balance del mes sin los gastos de presupuestos "aparte" (salen de dinero ya apartado), y cuánto se dejó fuera. */
+export function useMonthBalance() {
+  const { budgets, categories } = useFinance();
+  const txs = useMonthTxs();
+  return useMemo(() => {
+    const isSeparate = separateExpense(budgets, categories);
+    return { ...summarize(txs.filter((x) => !isSeparate(x))), apart: txs.filter(isSeparate).reduce((sum, x) => sum + x.amount, 0) };
+  }, [txs, budgets, categories]);
+}
+
 function Summary() {
   const { money, t, locale } = useFinance();
-  const s = summarize(useMonthTxs());
+  const s = useMonthBalance();
+  const apart = s.apart;
   const month = new Intl.DateTimeFormat(locale, { month: "long" }).format(Date.now());
   return (
     <Card>
       <Muted>{t("dashboard.balanceOf", { month })}</Muted>
-      <Big color={s.net < 0 ? colors.expense : colors.text}>{money(s.net)}</Big>
+      <Big color={signColor(s.net)}>{money(s.net)}</Big>
       <View style={{ flexDirection: "row", gap: 12, marginTop: 4 }}>
         <Stat icon="south-west" label={t("dashboard.income")} value={money(s.income)} color={colors.income} />
         <Stat icon="north-east" label={t("dashboard.expenses")} value={money(s.expense)} color={colors.expense} />
       </View>
+      {apart > 0 && <Muted style={{ fontSize: 13 }}>{t("dashboard.withoutSeparate", { amount: money(apart) })}</Muted>}
     </Card>
   );
 }
@@ -123,7 +138,7 @@ function Balances() {
   return (
     <WidgetCard title={t("widgets.balances")} action={{ label: t("dashboard.seeAll"), onPress: () => router.navigate("/accounts") }}>
       {active.map((a) => (
-        <KV key={a.id} k={a.name} v={money(bal[a.id] ?? 0)} color={(bal[a.id] ?? 0) < 0 ? colors.expense : undefined} />
+        <KV key={a.id} k={a.name} v={money(bal[a.id] ?? 0)} color={signColor(bal[a.id] ?? 0)} />
       ))}
       <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 4 }} />
       <KV k={t("accounts.total")} v={money(total)} />
@@ -141,10 +156,19 @@ function Budgets() {
         budgets.map((b) => {
           const p = budgetProgress(b, transactions, Date.now(), categoryWithChildren(b.categoryId, categories));
           const color = p.status === "over" ? colors.expense : p.status === "warning" ? colors.warning : colors.primary;
+          const cat = categoryById.get(b.categoryId);
           return (
-            <View key={b.id} style={{ gap: 4 }}>
-              <KV k={categoryById.get(b.categoryId)?.name ?? "—"} v={t("budgets.spentOf", { spent: money(p.spent), limit: money(p.limit) })} />
+            <View key={b.id} style={{ gap: 6 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <CatIcon icon={cat?.icon} color={cat?.color} size={28} />
+                <Text style={{ flex: 1, fontSize: 15, fontWeight: "600", color: colors.text }} numberOfLines={1}>
+                  {cat?.name ?? "—"}
+                </Text>
+              </View>
               <Progress ratio={p.ratio} color={color} />
+              <Muted style={{ fontSize: 13 }}>
+                {t("budgets.spentOf", { spent: money(p.spent), limit: money(p.limit) })} · {Math.round(p.ratio * 100)}%
+              </Muted>
             </View>
           );
         })
@@ -155,6 +179,8 @@ function Budgets() {
 
 function Upcoming() {
   const { recurring, categoryById, money, t, locale } = useFinance();
+  // En media fila el monto va bajo el nombre: a lo ancho no cabrían los dos.
+  const small = useContext(SizeCtx) === "small";
   const items = recurring.filter((r) => r.active).slice(0, 5);
   const fmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
   return (
@@ -162,14 +188,29 @@ function Upcoming() {
       {items.length === 0 ? (
         <Muted>{t("widgets.noUpcoming")}</Muted>
       ) : (
-        items.map((r) => (
-          <KV
-            key={r.id}
-            k={`${fmt.format(r.nextRun)} · ${r.note || (r.type === "transfer" ? t("type.transfer") : (categoryById.get(r.categoryId ?? "")?.name ?? t(`type.${r.type}`)))}`}
-            v={`${r.type === "expense" ? "-" : r.type === "income" ? "+" : ""}${money(r.amount)}`}
-            color={r.type === "expense" ? colors.expense : r.type === "income" ? colors.income : undefined}
-          />
-        ))
+        items.map((r) => {
+          const cat = categoryById.get(r.categoryId ?? "");
+          const name = r.note || (r.type === "transfer" ? t("type.transfer") : (cat?.name ?? t(`type.${r.type}`)));
+          const brand = r.type === "expense" ? findBrand(SUBSCRIPTIONS, name) : undefined;
+          const amount = (
+            <Text style={{ fontSize: 14, fontWeight: "600", fontVariant: ["tabular-nums"], color: r.type === "expense" ? colors.expense : r.type === "income" ? colors.income : colors.text }}>
+              {`${r.type === "expense" ? "-" : r.type === "income" ? "+" : ""}${money(r.amount)}`}
+            </Text>
+          );
+          return (
+            <View key={r.id} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              {brand ? <BrandIcon brand={brand} size={small ? 28 : 32} /> : <CatIcon icon={r.type === "transfer" ? "swap_horiz" : cat?.icon} color={r.type === "transfer" ? colors.transfer : cat?.color} size={small ? 28 : 32} />}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontSize: 15, fontWeight: "600", color: colors.text }} numberOfLines={1}>
+                  {name}
+                </Text>
+                <Muted style={{ fontSize: 13 }}>{fmt.format(r.nextRun)}</Muted>
+                {small && amount}
+              </View>
+              {!small && amount}
+            </View>
+          );
+        })
       )}
     </WidgetCard>
   );
@@ -248,7 +289,7 @@ function Projection() {
   return (
     <WidgetCard title={t("reports.projection")}>
       <Muted>{t("reports.projectedClose")}</Muted>
-      <Big color={p.projectedBalance < 0 ? colors.expense : colors.text}>{money(p.projectedBalance)}</Big>
+      <Big color={signColor(p.projectedBalance)}>{money(p.projectedBalance)}</Big>
       <Muted>{t("reports.projectedExpense", { amount: money(p.projectedExpense), soFar: money(p.expenseSoFar) })}</Muted>
     </WidgetCard>
   );
@@ -261,6 +302,10 @@ export const chartTitle = (cfg: NonNullable<DashboardWidget["custom"]>, t: Trans
 /** Título de una tarjeta de dato (el automático si no tiene uno propio). */
 export const statTitle = (cfg: StatConfig, t: Translator) =>
   cfg.title.trim() || (cfg.metric === "balance" ? t("stat.metric.balance") : t("stat.autoTitle", { metric: t(`stat.metric.${cfg.metric}`), period: t(`charts.period.${cfg.period}`).toLowerCase() }));
+
+/** Nombre de una tarjeta del Resumen, como en "Editar resumen". */
+export const widgetTitle = (w: DashboardWidget, t: Translator) =>
+  w.type === "custom" ? (w.custom ? chartTitle(w.custom, t) : "") : w.type === "stat" ? (w.stat ? statTitle(w.stat, t) : "") : t(META[w.type].title);
 
 /** Tarjeta con una sola cifra y su cambio frente al periodo anterior. */
 export function StatCard({ cfg }: { cfg: StatConfig }) {

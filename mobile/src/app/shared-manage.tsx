@@ -5,7 +5,7 @@ import { cancelInvite, deleteSharedAccount, inviteToShared, normalizeEmail, remo
 import { accountBalances, amountInput, toMinorUnits } from "@core/utils/money";
 import { useFinance } from "../finance";
 import { db } from "../lib/firebase";
-import { colors } from "../theme";
+import { colors, signColor } from "../theme";
 import { AmountField, Big, Button, Card, CatIcon, confirm, EMAIL_RE, Field, Icon, ListCard, Muted, Row, Screen, showSaveError, Title } from "../ui";
 
 /** Administrar una cuenta compartida: nombre, miembros, invitaciones, salir o eliminar. */
@@ -62,7 +62,7 @@ export default function SharedManage() {
       <Screen>
         <Card>
           <Muted>{t("accounts.balance")}</Muted>
-          <Big color={balance < 0 ? colors.expense : colors.text}>{money(balance)}</Big>
+          <Big color={signColor(balance)}>{money(balance)}</Big>
           <Button small kind="secondary" icon="list" label={t("nav.transactions")} onPress={() => (router.back(), router.navigate({ pathname: "/movements", params: { accountId: s.id } }))} />
         </Card>
 

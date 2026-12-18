@@ -7,7 +7,7 @@ import { monthEndProjection, monthReport, netWorthSeries, tagSummaries } from "@
 import { HBars, LineChart, sliceColor } from "../../../charts";
 import { useFinance } from "../../../finance";
 import { shareReportPdf } from "../../../pdf";
-import { colors } from "../../../theme";
+import { colors, signColor } from "../../../theme";
 import { cap, Big, Card, HeaderButton, Icon, KV, ListCard, Muted, Progress, Row, Screen } from "../../../ui";
 import { WidgetCard } from "../../../widgets";
 
@@ -78,7 +78,7 @@ export default function Reports() {
         </View>
         <Card>
           <Muted>{t("reports.saved")}</Muted>
-          <Big color={r.net < 0 ? colors.expense : colors.income}>{money(r.net)}</Big>
+          <Big color={signColor(r.net)}>{money(r.net)}</Big>
           <KV k={t("reports.savingsRate")} v={pct(r.savingsRate)} />
           <Muted style={{ fontSize: 12 }}>{t("reports.savingsRateHint", { prev: pct(r.previousSavingsRate) })}</Muted>
         </Card>
@@ -118,7 +118,7 @@ export default function Reports() {
         {isCurrent && (
           <WidgetCard title={t("reports.projection")}>
             <Muted>{t("reports.projectedClose")}</Muted>
-            <Big color={proj.projectedBalance < 0 ? colors.expense : colors.text}>{money(proj.projectedBalance)}</Big>
+            <Big color={signColor(proj.projectedBalance)}>{money(proj.projectedBalance)}</Big>
             <KV k={t("reports.balanceNow")} v={money(proj.balanceNow)} />
             <KV k={t("reports.recurringIncome")} v={`+${money(proj.recurringIncome)}`} color={colors.income} />
             <KV k={t("reports.recurringExpense")} v={`-${money(proj.recurringExpense)}`} color={colors.expense} />
