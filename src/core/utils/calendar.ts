@@ -1,6 +1,6 @@
-import type { Account, Millis, RecurringRule, SavingsRule, TransactionType } from "../types/finance";
+import type { Account, Millis, RecurringRule, SavingsRule, Transaction, TransactionType } from "../types/finance";
 import { addFrequency } from "./dates";
-import { isDebtAccount, nextMonthDay } from "./debts";
+import { nextPayment } from "./debts";
 import { anchorDay, installmentNote } from "./recurrence";
 import { isScheduled, nextSavingsDate, savingsAmountAt, savingsAnchor, savingsEndExclusive, savingsSeq } from "./savings";
 
@@ -26,6 +26,8 @@ export function paymentCalendar(
   from: Millis,
   to: Millis,
   now: Millis = Date.now(),
+  /** Movimientos: para el pago sin intereses de las tarjetas con día de corte. */
+  txs: Transaction[] = [],
 ): PaymentEvent[] {
   const out: PaymentEvent[] = [];
   for (const r of recurring) {
@@ -46,12 +48,9 @@ export function paymentCalendar(
     }
   }
   for (const a of accounts) {
-    if (a.archived || !isDebtAccount(a) || !a.dueDay) continue;
-    const owed = -(balances[a.id] ?? 0);
-    if (owed <= 0) continue;
     // Solo el próximo pago: el siguiente depende de lo que gastes con la tarjeta.
-    const d = nextMonthDay(a.dueDay, Math.max(from, now));
-    if (d <= to) out.push({ date: d, kind: "card", type: "transfer", title: a.name, amount: a.type === "loan" && a.minPayment ? Math.min(owed, a.minPayment) : owed, refId: a.id });
+    const p = nextPayment(a, balances[a.id] ?? 0, txs, Math.max(from, now));
+    if (p && p.date <= to) out.push({ date: p.date, kind: "card", type: "transfer", title: a.name, amount: p.amount, refId: a.id });
   }
   for (const s of savings) {
     if (!s.active || !isScheduled(s) || !s.frequency || s.nextRun === undefined) continue;

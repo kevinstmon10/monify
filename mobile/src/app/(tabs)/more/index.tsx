@@ -48,6 +48,7 @@ export default function More() {
         { href: "/more/rules", icon: "rule", label: t("rules.title") },
         { href: "/import", icon: "upload_file", label: t("import.title") },
         { href: "/more/applepay", icon: "contactless", label: t("applepay.title") },
+        { href: "/more/bank-alerts", icon: "sms", label: t("bankAlerts.title") },
       ],
     },
   ];

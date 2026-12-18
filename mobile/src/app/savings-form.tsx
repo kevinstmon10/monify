@@ -7,6 +7,7 @@ import { categoryWithChildren, flattenTree } from "@core/utils/categories";
 import { startOfDay } from "@core/utils/dates";
 import { amountInput, toMinorUnits } from "@core/utils/money";
 import { isScheduled, projectSavings, roundupAmount, SAVINGS_FREQUENCIES, savingsAmountAt, savingsSeq } from "@core/utils/savings";
+import { accountOption } from "../rows";
 import { useFinance } from "../finance";
 import { db } from "../lib/firebase";
 import { colors } from "../theme";
@@ -214,7 +215,7 @@ export default function SavingsForm() {
     }
   }
 
-  const accOptions = active.map((a) => ({ value: a.id, label: a.name }));
+  const accOptions = active.map((a) => accountOption(a));
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <Stack.Screen options={{ title: editing ? t("savings.edit") : t("savings.new") }} />

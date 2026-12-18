@@ -164,4 +164,9 @@ describe("accountForCard", () => {
     expect(accountForCard(accounts, "")).toBeUndefined();
     expect(accountForCard([...accounts, { id: "e", name: "Santander Free", bank: "santander" }], "Santander LikeU")).toBeUndefined();
   });
+  it("prefers the card linked by hand", () => {
+    const linked = [...accounts, { id: "e", name: "Gastos", walletCard: "BBVA Azul" }];
+    expect(accountForCard(linked, "bbva azul")?.id).toBe("e");
+    expect(accountForCard(linked, "Santander LikeU")?.id).toBe("a");
+  });
 });

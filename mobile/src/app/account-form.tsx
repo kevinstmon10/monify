@@ -7,8 +7,9 @@ import type { AccountType } from "@core/types/finance";
 import { isDebtAccount } from "@core/utils/debts";
 import { amountInput, toMinorUnits } from "@core/utils/money";
 import { useFinance } from "../finance";
+import { useWalletCards } from "../prefs";
 import { db } from "../lib/firebase";
-import { AmountField, Button, Field, Screen, SelectField, showSaveError } from "../ui";
+import { AmountField, Button, Chips, Field, Screen, SelectField, showSaveError } from "../ui";
 import { ACCOUNT_ICON } from "../rows";
 
 const TYPES: AccountType[] = ["cash", "bank", "credit_card", "loan", "savings", "investment", "other"];
@@ -24,6 +25,9 @@ export default function AccountForm() {
   const [bank, setBank] = useState(editing?.bank ?? (editing ? (findBrand(BANKS, editing.name)?.id ?? "") : ""));
   const [initial, setInitial] = useState(editing ? amountInput(editing.initialBalance, numLocale) : "0");
   const [limit, setLimit] = useState(editing?.creditLimit !== undefined ? amountInput(editing.creditLimit, numLocale) : "");
+  const [walletCard, setWalletCard] = useState(editing?.walletCard ?? "");
+  const [last4, setLast4] = useState(editing?.cardLast4 ?? "");
+  const seenCards = useWalletCards().filter((c) => !accounts.some((a) => a.id !== editing?.id && a.walletCard?.trim().toLowerCase() === c.toLowerCase()));
   const [statementDay, setStatementDay] = useState(editing?.statementDay ? String(editing.statementDay) : "");
   const [dueDay, setDueDay] = useState(editing?.dueDay ? String(editing.dueDay) : "");
   const [rate, setRate] = useState(editing?.interestRate !== undefined ? String(editing.interestRate) : "");
@@ -69,6 +73,7 @@ export default function AccountForm() {
       dueDay: dDay === false,
       minPay: mp === false,
       rate: r !== null && !(Number.isFinite(r) && r >= 0 && r <= 1000),
+      last4: type !== "cash" && last4.trim() !== "" && !/^\d{4}$/.test(last4.trim()),
     };
     setErr(errs);
     if (Object.values(errs).some(Boolean)) return;
@@ -76,14 +81,18 @@ export default function AccountForm() {
     try {
       const extra = { creditLimit: lim, statementDay: sDay, dueDay: dDay, interestRate: r, minPayment: mp } as Record<string, number | null>;
       const bankId = type === "cash" ? "" : bank;
+      const wallet = type === "cash" ? "" : walletCard.trim().slice(0, 60);
+      const digits = type === "cash" ? "" : last4.trim();
       const data = {
         name: name.trim(),
         type,
         ...(bankId ? { bank: bankId } : {}),
+        ...(wallet ? { walletCard: wallet } : {}),
+        ...(digits ? { cardLast4: digits } : {}),
         initialBalance: minor!,
         ...(editing ? extra : Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== null))),
       };
-      if (editing) await accountsRepo.update(db, uid, editing.id, { ...data, ...(!bankId && editing.bank ? { bank: null } : {}) });
+      if (editing) await accountsRepo.update(db, uid, editing.id, { ...data, ...(!bankId && editing.bank ? { bank: null } : {}), ...(!wallet && editing.walletCard ? { walletCard: null } : {}), ...(!digits && editing.cardLast4 ? { cardLast4: null } : {}) });
       else await accountsRepo.create(db, uid, { ...data, currency, archived: false });
       router.back();
     } catch (e) {
@@ -137,6 +146,28 @@ export default function AccountForm() {
         )}
         {earns && (
           <Field label={t("accounts.yield")} value={rate} onChangeText={setRate} keyboardType="decimal-pad" placeholder={t("common.optional")} help={t("accounts.yieldHelp")} error={err.rate ? t("tx.invalidAmount") : undefined} />
+        )}
+        {(type === "bank" || type === "credit_card" || type === "other") && (
+          <>
+            <Field
+              label={t("accounts.walletCard")}
+              value={walletCard}
+              onChangeText={setWalletCard}
+              placeholder={t("common.optional")}
+              autoCapitalize="words"
+              help={t(seenCards.length ? "accounts.walletCardPick" : "accounts.walletCardHelp")}
+            />
+            {seenCards.length > 0 && <Chips items={seenCards.map((c) => ({ value: c, label: c }))} value={walletCard} onChange={setWalletCard} />}
+            <Field
+              label={t("accounts.last4")}
+              value={last4}
+              onChangeText={(v) => setLast4(v.replace(/\D/g, "").slice(0, 4))}
+              keyboardType="number-pad"
+              placeholder={t("common.optional")}
+              help={t("accounts.last4Help")}
+              error={err.last4 ? t("accounts.last4Invalid") : undefined}
+            />
+          </>
         )}
         <Button label={saving ? t("common.saving") : t("common.save")} onPress={save} disabled={saving} />
       </Screen>

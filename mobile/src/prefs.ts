@@ -6,9 +6,9 @@ import { isAccent, type Accent } from "./theme";
  * Preferencias de este dispositivo (no se sincronizan con la web).
  * lock: Face ID · notify: notificaciones · hidden: modo discreto · reminder: hora del recordatorio diario ("" = apagado)
  * · emergency: meses de gastos que quieres en tu fondo de emergencia · recap: mes (ms) cuyo resumen ya se cerró
- * · accent: color principal de la app.
+ * · accent: color principal de la app · cards: nombres de tarjetas de Wallet vistos en compras con Apple Pay (JSON).
  */
-export type PrefKey = "lock" | "notify" | "hidden" | "reminder" | "emergency" | "recap" | "accent";
+export type PrefKey = "lock" | "notify" | "hidden" | "reminder" | "emergency" | "recap" | "accent" | "cards";
 
 const values = new Map<PrefKey, string>();
 const listeners = new Set<() => void>();
@@ -39,7 +39,7 @@ function useRawPref(key: PrefKey): string | undefined {
 }
 
 /** `undefined` mientras se lee de disco. */
-export function usePref(key: Exclude<PrefKey, "reminder" | "emergency" | "recap" | "accent">): boolean | undefined {
+export function usePref(key: Exclude<PrefKey, "reminder" | "emergency" | "recap" | "accent" | "cards">): boolean | undefined {
   const v = useRawPref(key);
   return v === undefined ? undefined : v === "1";
 }
@@ -66,4 +66,27 @@ export function useRecapClosed(): number | undefined {
 export function useAccent(): Accent | undefined {
   const v = useRawPref("accent");
   return v === undefined ? undefined : isAccent(v) ? v : "green";
+}
+
+const parseCards = (v: string | null | undefined): string[] => {
+  try {
+    const list: unknown = JSON.parse(v || "[]");
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+/** Tarjetas de Wallet que han llegado en compras con Apple Pay, la más reciente primero. */
+export function useWalletCards(): string[] {
+  return parseCards(useRawPref("cards"));
+}
+
+/** Guarda los nombres de tarjeta recibidos para ofrecerlos al ligar una cuenta. */
+export async function rememberWalletCards(names: string[]): Promise<void> {
+  const clean = names.map((n) => n.trim()).filter(Boolean);
+  if (!clean.length) return;
+  const prev = values.has("cards") ? values.get("cards") : await AsyncStorage.getItem(storageKey("cards"));
+  const next = [...new Set([...clean.reverse(), ...parseCards(prev)])].slice(0, 12);
+  await setPref("cards", JSON.stringify(next));
 }

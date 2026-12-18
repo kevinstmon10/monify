@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { KeyboardAvoidingView, Text } from "react-native";
 import { updateProfileList } from "@core/services/users";
 import { flattenTree } from "@core/utils/categories";
+import { AccountLine } from "../../../rows";
 import { useFinance } from "../../../finance";
 import { db } from "../../../lib/firebase";
 import { colors } from "../../../theme";
@@ -79,7 +80,7 @@ export default function Rules() {
                   last={i === templates.length - 1}
                   left={<CatIcon icon={c?.icon ?? "bookmark"} color={c?.color} size={34} />}
                   title={x.name}
-                  subtitle={[money(x.amount), accountById.get(x.accountId)?.name].filter(Boolean).join(" · ")}
+                  subtitle={<AccountLine account={accountById.get(x.accountId)}>{[money(x.amount), accountById.get(x.accountId)?.name].filter(Boolean).join(" · ")}</AccountLine>}
                   onPress={() =>
                     actionSheet(
                       x.name,

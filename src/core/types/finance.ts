@@ -79,6 +79,10 @@ export interface Account {
   minPayment?: number;
   /** Banco o emisor (id de `BANKS` en core/brands), para su icono. */
   bank?: string;
+  /** Nombre de la tarjeta en Wallet: las compras con Apple Pay de esa tarjeta se anotan en esta cuenta. */
+  walletCard?: string;
+  /** Últimos 4 dígitos de la tarjeta o cuenta: los avisos del banco (SMS o correo) con esos dígitos se anotan aquí. */
+  cardLast4?: string;
   /** Solo en cuentas compartidas (no se guarda: viene de `shared/{id}`). */
   sharedId?: string;
   sharedOwnerName?: string;
@@ -126,6 +130,10 @@ export interface Transaction {
   note?: string;
   /** Regla recurrente que generó este movimiento, si aplica. */
   recurringId?: string;
+  /** No cuenta para hoy: en "Puedes gastar hoy" se reparte entre los días que quedan en vez de restarse todo hoy. */
+  notDaily?: boolean;
+  /** Presupuesto al que se carga, sin importar su categoría (si no hay, cuenta en el de su categoría). */
+  budgetId?: string;
   /** Regla de ahorro automático que generó esta transferencia, si aplica. */
   savingsRuleId?: string;
   /** Depósito que disparó el ahorro automático. */
@@ -166,6 +174,8 @@ export interface Budget {
   amount: number;
   /** Lo que sobra (o falta) de cada mes pasa al siguiente. */
   rollover?: boolean;
+  /** Aparte del gasto diario: lo que le queda se aparta y sus gastos no restan de "Puedes gastar hoy". */
+  separate?: boolean;
   createdAt: Millis;
   updatedAt: Millis;
 }

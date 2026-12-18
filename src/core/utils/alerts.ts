@@ -1,6 +1,6 @@
 import type { Account, Budget, Category, Millis, RecurringRule, SavingsRule, Transaction } from "../types/finance";
 import { categoryWithChildren } from "./categories";
-import { isDebtAccount, nextMonthDay } from "./debts";
+import { nextPayment } from "./debts";
 import { startOfMonth } from "./dates";
 import { budgetProgress } from "./money";
 import { visiblePending } from "./savings";
@@ -56,10 +56,9 @@ export function computeAlerts(input: {
   }
 
   for (const a of input.accounts) {
-    const owed = -(input.balances[a.id] ?? 0);
-    if (a.archived || !isDebtAccount(a) || !a.dueDay || owed <= 0) continue;
-    const date = nextMonthDay(a.dueDay, now);
-    if (date - now <= 3 * DAY) out.push({ id: `card_${a.id}_${date}`, kind: "cardDue", account: a, date, owed });
+    const p = nextPayment(a, input.balances[a.id] ?? 0, input.transactions, now);
+    // También si ya venció: queda saldo del corte que genera intereses.
+    if (p && p.date - now <= 3 * DAY) out.push({ id: `card_${a.id}_${p.date}`, kind: "cardDue", account: a, date: p.date, owed: p.amount });
   }
   // Suscripciones que subieron en su último cargo (de las dos últimas semanas, para no avisar tarde).
   for (const s of detectSubscriptions(input.transactions, input.recurring, now)) {

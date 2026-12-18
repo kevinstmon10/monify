@@ -179,8 +179,10 @@ export function budgetProgress(
   month: Millis,
   categoryIds: Set<string> = new Set([budget.categoryId]),
 ) {
+  // Un movimiento ligado a un presupuesto cuenta solo en ese, aunque su categoría tenga otro.
+  // shortcut: si se borra el presupuesto ligado, ese movimiento deja de contar en el de su categoría; si pasa seguido, limpiar budgetId al borrar.
   const spentIn = (m: Millis) =>
-    txs.filter((t) => t.type === "expense" && !!t.categoryId && categoryIds.has(t.categoryId) && isInMonth(t.date, m)).reduce((s, t) => s + t.amount, 0);
+    txs.filter((t) => t.type === "expense" && isInMonth(t.date, m) && (t.budgetId ? t.budgetId === budget.id : !!t.categoryId && categoryIds.has(t.categoryId))).reduce((s, t) => s + t.amount, 0);
   const spent = spentIn(month);
   // Acumulable: lo que sobró (o se pasó) en los meses anteriores desde que existe, hasta 12 meses.
   let carry = 0;

@@ -17,7 +17,7 @@ import Typography from "@mui/material/Typography";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { addMonths, startOfMonth } from "@core/utils/dates";
-import { debtPlan, debtsFromAccounts, nextMonthDay, type DebtStrategy } from "@core/utils/debts";
+import { debtPlan, debtsFromAccounts, nextPayment, type DebtStrategy } from "@core/utils/debts";
 import { accountBalances, amountInput, toMinorUnits } from "@core/utils/money";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -58,9 +58,12 @@ export default function DebtsPage() {
   const missingRate = debts.some((d) => !accountById.get(d.id)?.interestRate);
 
   const upcoming = accounts
-    .filter((a) => !a.archived && a.dueDay && (balances[a.id] ?? 0) < 0)
-    .map((a) => ({ a, date: nextMonthDay(a.dueDay!) }))
+    .flatMap((a) => {
+      const p = nextPayment(a, balances[a.id] ?? 0, transactions);
+      return p ? [{ a, p, date: p.date }] : [];
+    })
     .sort((x, y) => x.date - y.date);
+  const hasDueDays = accounts.some((a) => !a.archived && a.dueDay && (balances[a.id] ?? 0) < 0);
 
   return (
     <>
@@ -96,12 +99,12 @@ export default function DebtsPage() {
               </Typography>
               {upcoming.length === 0 ? (
                 <Typography variant="body2" color="text.secondary">
-                  {t("debts.noDueDays")}
+                  {t(hasDueDays ? "debts.allPaid" : "debts.noDueDays")}
                 </Typography>
               ) : (
                 <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0, display: "grid", gap: 1.25 }}>
-                  {upcoming.map(({ a, date }) => {
-                    const soon = date - Date.now() < 4 * 24 * 3600 * 1000;
+                  {upcoming.map(({ a, p, date }) => {
+                    const soon = p.overdue || date - Date.now() < 4 * 24 * 3600 * 1000;
                     return (
                       <Box component="li" key={a.id} sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
                         <CreditCardRounded fontSize="small" color={soon ? "warning" : "action"} />
@@ -111,7 +114,8 @@ export default function DebtsPage() {
                           </Typography>
                           <Typography variant="caption" sx={{ color: soon ? "warning.main" : "text.secondary", fontWeight: soon ? 600 : 400 }}>
                             {soon && <WarningAmberRounded sx={{ fontSize: 14, verticalAlign: "-2px", mr: 0.5 }} />}
-                            {t("debts.payBy", { date: dayFmt.format(date) })}
+                            {p.overdue ? t("debts.overdue") : t("debts.payAmountBy", { amount: money(p.amount), date: dayFmt.format(date) })}
+                            {p.statement ? ` · ${t("debts.noInterestShort")}` : ""}
                           </Typography>
                         </Box>
                         <Button size="small" startIcon={<PaymentsRounded />} onClick={() => openNew({ type: "transfer", toAccountId: a.id })}>

@@ -4,7 +4,7 @@ import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import { useEffect } from "react";
 import { computeAlerts } from "@core/utils/alerts";
-import { isDebtAccount, nextMonthDay } from "@core/utils/debts";
+import { nextPayment } from "@core/utils/debts";
 import { addMonths, startOfDay, startOfMonth } from "@core/utils/dates";
 import { accountBalances } from "@core/utils/money";
 import { monthReport } from "@core/utils/reports";
@@ -63,11 +63,10 @@ export function planNotifications(
   // Tarjetas y préstamos: dos días antes de la fecha de pago.
   const balances = accountBalances(d.accounts, d.transactions);
   for (const a of d.accounts) {
-    const owed = -(balances[a.id] ?? 0);
-    if (a.archived || !isDebtAccount(a) || !a.dueDay || owed <= 0) continue;
-    const due = nextMonthDay(a.dueDay, now);
-    const at = at9(due - 2 * DAY);
-    if (at > now) out.push({ id: `card_${a.id}_${due}`, at, url: "/more/debts", title: t("notify.cardTitle", { name: a.name }), body: t("notify.cardBody", { amount: money(owed), date: fmt.format(due) }) });
+    const p = nextPayment(a, balances[a.id] ?? 0, d.transactions, now);
+    if (!p) continue;
+    const at = at9(p.date - 2 * DAY);
+    if (at > now) out.push({ id: `card_${a.id}_${p.date}`, at, url: "/more/debts", title: t("notify.cardTitle", { name: a.name }), body: t("notify.cardBody", { amount: money(p.amount), date: fmt.format(p.date) }) });
   }
 
   // Ahorros por calendario: el mismo día.

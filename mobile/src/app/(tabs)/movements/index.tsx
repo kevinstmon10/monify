@@ -8,7 +8,7 @@ import { allTags, filterTransactions, type TransactionFilter } from "@core/utils
 import { summarize } from "@core/utils/money";
 import { shareTransactionsCsv } from "../../../export";
 import { useFinance } from "../../../finance";
-import { TxRow } from "../../../rows";
+import { TxRow, accountOption } from "../../../rows";
 import { colors } from "../../../theme";
 import { Big, Button, cap, Card, Chips, Empty, HeaderButton, Icon, Muted, SelectField, Stat } from "../../../ui";
 
@@ -156,7 +156,7 @@ export default function Movements() {
 
       {more && (
         <Card>
-          <SelectField label={t("tx.account")} value={accountId} onChange={setAccountId} noneLabel={t("common.allF")} options={accounts.map((a) => ({ value: a.id, label: a.name }))} />
+          <SelectField label={t("tx.account")} value={accountId} onChange={setAccountId} noneLabel={t("common.allF")} options={accounts.map((a) => accountOption(a))} />
           <SelectField
             label={t("tx.category")}
             value={categoryId}

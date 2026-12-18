@@ -1,4 +1,5 @@
-import type { Account, Millis } from "../types/finance";
+import type { Account, Millis, Transaction } from "../types/finance";
+import { signedAmountFor } from "./money";
 
 export function isDebtAccount(a: Pick<Account, "type">): boolean {
   return a.type === "credit_card" || a.type === "loan";
@@ -11,6 +12,54 @@ export function nextMonthDay(day: number, now: Millis = Date.now()): Millis {
   const today = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const thisMonth = at(d.getFullYear(), d.getMonth());
   return thisMonth >= today ? thisMonth : at(d.getFullYear(), d.getMonth() + 1);
+}
+
+/** Fin (23:59:59.999) del último día `day` del mes que ya llegó (hoy incluido). Meses cortos usan su último día. */
+export function lastMonthDay(day: number, now: Millis = Date.now()): Millis {
+  const d = new Date(now);
+  const at = (y: number, m: number) => new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()), 23, 59, 59, 999).getTime();
+  const thisMonth = at(d.getFullYear(), d.getMonth());
+  return new Date(thisMonth).getDate() <= d.getDate() ? thisMonth : at(d.getFullYear(), d.getMonth() - 1);
+}
+
+export interface NextPayment {
+  /** Fecha límite (a mediodía). */
+  date: Millis;
+  /** Cuánto pagar, en centavos (positivo). */
+  amount: number;
+  /** La fecha límite ya pasó y queda saldo del corte. */
+  overdue: boolean;
+  /** Tarjetas con día de corte: el estado de cuenta del último corte. */
+  statement?: { cut: Millis; balance: number; paid: number };
+}
+
+/**
+ * Próximo pago de una tarjeta o préstamo; `null` si no hay nada que pagar.
+ * Tarjetas con día de corte: el pago para no generar intereses (lo que se debía al corte, menos lo pagado
+ * desde entonces); lo comprado después del corte va en el siguiente. Las compras a meses ya entran
+ * mensualidad por mensualidad, así que solo cuentan las cargadas hasta el corte.
+ * Sin día de corte: todo lo que se debe (préstamos: el pago mínimo si se capturó).
+ */
+export function nextPayment(a: Account, balance: number, txs: Transaction[], now: Millis = Date.now()): NextPayment | null {
+  const owed = -balance;
+  if (a.archived || !isDebtAccount(a) || !a.dueDay || owed <= 0) return null;
+  if (a.type !== "credit_card" || !a.statementDay) {
+    return { date: nextMonthDay(a.dueDay, now), amount: a.type === "loan" && a.minPayment ? Math.min(owed, a.minPayment) : owed, overdue: false };
+  }
+  const cut = lastMonthDay(a.statementDay, now);
+  let atCut = a.initialBalance;
+  let paid = 0;
+  for (const tx of txs) {
+    if (tx.accountId !== a.id && tx.toAccountId !== a.id) continue;
+    const v = signedAmountFor(tx, a.id);
+    if (tx.date <= cut) atCut += v;
+    else if (v > 0) paid += v; // pagos y devoluciones después del corte
+  }
+  const amount = Math.min(owed, Math.max(0, -atCut - paid));
+  if (amount <= 0) return null;
+  const date = nextMonthDay(a.dueDay, cut + 1);
+  const d = new Date(now);
+  return { date, amount, overdue: date < new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), statement: { cut, balance: -atCut, paid } };
 }
 
 export interface Debt {

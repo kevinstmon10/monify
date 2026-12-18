@@ -85,6 +85,41 @@ export const BANKS: Brand[] = [
   { id: "vexi", name: "Vexi", color: "#5B2C83", label: "V", match: ["vexi"] },
   { id: "cetes", name: "Cetes Directo", color: "#0B4F6C", label: "CD", match: ["cetes"] },
   { id: "gbm", name: "GBM", color: "#000000", label: "GBM", match: ["gbm"] },
+  { id: "bajio", name: "BanBajío", color: "#5B2C83", label: "BB", match: ["banbajio", "bajio"] },
+  { id: "bienestar", name: "Banco del Bienestar", color: "#9D2449", label: "B", match: ["bienestar"] },
+  { id: "multiva", name: "Multiva", color: "#00205B", label: "Mv", match: ["multiva"] },
+  { id: "monex", name: "Monex", color: "#0B2A4A", label: "M", match: ["monex"] },
+  { id: "intercam", name: "Intercam", color: "#0083C1", label: "I", match: ["intercam"] },
+  { id: "banjercito", name: "Banjército", color: "#3B5323", label: "BJ", match: ["banjercito"] },
+  { id: "mifel", name: "Banca Mifel", color: "#8A1538", label: "Mf", match: ["mifel"] },
+  { id: "bxmas", name: "Bx+ (Ve por Más)", color: "#E4002B", label: "Bx+", match: ["ve por mas", "bx"] },
+  { id: "actinver", name: "Actinver", color: "#00205B", label: "A", match: ["actinver"] },
+  { id: "invex", name: "Invex", color: "#6D2077", label: "IX", match: ["invex"] },
+  { id: "sabadell", name: "Sabadell", color: "#006DFF", label: "S", match: ["sabadell"] },
+  { id: "cibanco", name: "CIBanco", color: "#C8102E", label: "CI", match: ["cibanco"] },
+  { id: "bancobase", name: "Banco Base", color: "#00965E", label: "B", match: ["banco base"] },
+  { id: "compartamos", name: "Compartamos", color: "#6C2C91", label: "C", match: ["compartamos"] },
+  { id: "bankaool", name: "Bankaool", color: "#00A6CE", label: "B", match: ["bankaool"] },
+  { id: "albo", name: "albo", color: "#3C3CFF", label: "a", match: ["albo"] },
+  { id: "cuenca", name: "Cuenca", color: "#1F1F1F", label: "C", match: ["cuenca"] },
+  { id: "finsus", name: "Finsus", color: "#6C3FDB", label: "F", match: ["finsus"] },
+  { id: "konfio", name: "Konfío", color: "#3E2BCE", label: "K", match: ["konfio"] },
+  { id: "kueski", name: "Kueski", color: "#0075FF", label: "K", match: ["kueski"] },
+  { id: "bitso", name: "Bitso", color: "#00C28C", label: "B", match: ["bitso"] },
+  { id: "binance", name: "Binance", color: "#1E2329", fg: "#F0B90B", label: "B", match: ["binance"] },
+  { id: "revolut", name: "Revolut", color: "#191C1F", label: "R", match: ["revolut"] },
+  { id: "wise", name: "Wise", color: "#9FE870", fg: "#163300", label: "W", match: ["wise"] },
+  { id: "paypal", name: "PayPal", color: "#002991", label: "PP", match: ["paypal"] },
+  { id: "applecard", name: "Apple Card", color: "#F2F2F7", fg: "#1C1C1E", label: "AC", match: ["apple card"] },
+  { id: "palacio", name: "Palacio de Hierro", color: "#000000", label: "PH", match: ["palacio de hierro", "palacio"] },
+  { id: "sears", name: "Sears", color: "#0F4D92", label: "S", match: ["sears"] },
+  { id: "suburbia", name: "Suburbia", color: "#E6007E", label: "S", match: ["suburbia"] },
+  { id: "chase", name: "Chase", color: "#117ACA", label: "C", match: ["chase"] },
+  { id: "bofa", name: "Bank of America", color: "#012169", label: "BoA", match: ["bank of america", "bofa"] },
+  { id: "wellsfargo", name: "Wells Fargo", color: "#D71E28", fg: "#FFCD41", label: "WF", match: ["wells fargo"] },
+  { id: "capitalone", name: "Capital One", color: "#004977", label: "C1", match: ["capital one"] },
+  { id: "citi", name: "Citi", color: "#003B70", label: "citi", match: ["citi", "citibank"] },
+  { id: "discover", name: "Discover", color: "#FF6000", label: "D", match: ["discover"] },
 ];
 
 const byId = new Map([...SUBSCRIPTIONS, ...BANKS].map((b) => [b.id, b]));
@@ -113,13 +148,16 @@ export const brandById = (id: string | undefined) => (id ? byId.get(id) : undefi
 export const accountBrand = (a: { bank?: string; name: string }) => brandById(a.bank) ?? findBrand(BANKS, a.name);
 
 /**
- * Cuenta de una tarjeta de Wallet ("BBVA Azul", "Nu"): primero por nombre de cuenta dentro del
- * de la tarjeta, luego por banco. Solo si hay una sola candidata, para no adivinar entre dos.
+ * Cuenta de una tarjeta de Wallet ("BBVA Azul", "Nu"): la que el usuario ligó (`walletCard`); si no, por nombre
+ * de cuenta dentro del de la tarjeta, luego por banco. Solo si hay una sola candidata, para no adivinar entre dos.
  */
-export function accountForCard<T extends { id: string; name: string; bank?: string; archived?: boolean; sharedId?: string }>(accounts: T[], card: string | undefined): T | undefined {
+export function accountForCard<T extends { id: string; name: string; bank?: string; walletCard?: string; archived?: boolean; sharedId?: string }>(accounts: T[], card: string | undefined): T | undefined {
   if (!card?.trim()) return undefined;
   const live = accounts.filter((a) => !a.archived && !a.sharedId);
   const w = words(card);
+  // La tarjeta que el usuario ligó a mano gana siempre.
+  const linked = live.find((a) => a.walletCard && words(a.walletCard) === w);
+  if (linked) return linked;
   const byName = live.filter((a) => words(a.name).trim() && w.includes(words(a.name)));
   if (byName.length === 1) return byName[0];
   const bank = findBrand(BANKS, card);

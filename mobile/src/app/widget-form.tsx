@@ -5,6 +5,7 @@ import type { ChartGroupBy, ChartKind, ChartMetric, ChartPeriod, CustomChartConf
 import { flattenTree } from "@core/utils/categories";
 import { chartKindsFor, newWidgetId, WIDGET_DEFAULT_SIZE } from "@core/utils/charts";
 import { AS_CUSTOM, setDraft, useDraft } from "../dashboardDraft";
+import { accountOption } from "../rows";
 import { useFinance } from "../finance";
 import { Button, Chips, Field, Label, Screen, SelectField } from "../ui";
 import { chartTitle, CustomChartCard, statTitle, StatCard } from "../widgets";
@@ -27,7 +28,7 @@ export default function WidgetForm() {
     () => flattenTree(categoryTree).map(({ category: c, depth }) => ({ value: c.id, label: c.name, depth, icon: c.icon, color: c.color })),
     [categoryTree],
   );
-  const accOptions = accounts.filter((a) => !a.archived).map((a) => ({ value: a.id, label: a.name }));
+  const accOptions = accounts.filter((a) => !a.archived).map((a) => accountOption(a));
 
   const setC = (patch: Partial<CustomChartConfig>) =>
     setChart((prev) => {

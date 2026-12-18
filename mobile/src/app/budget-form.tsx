@@ -21,6 +21,7 @@ export default function BudgetForm() {
   const [err, setErr] = useState<{ cat?: string; amount?: string }>({});
   const [saving, setSaving] = useState(false);
   const [rollover, setRollover] = useState(editing?.rollover ?? false);
+  const [separate, setSeparate] = useState(editing?.separate ?? false);
 
   async function save() {
     let minor: number | undefined;
@@ -36,8 +37,8 @@ export default function BudgetForm() {
     if (errs.cat || errs.amount || minor === undefined) return;
     setSaving(true);
     try {
-      if (editing) await budgetsRepo.update(db, uid, editing.id, { categoryId, amount: minor, rollover });
-      else await budgetsRepo.create(db, uid, { categoryId, amount: minor, rollover });
+      if (editing) await budgetsRepo.update(db, uid, editing.id, { categoryId, amount: minor, rollover, separate });
+      else await budgetsRepo.create(db, uid, { categoryId, amount: minor, rollover, separate });
       router.back();
     } catch (e) {
       showSaveError(e, t);
@@ -53,6 +54,7 @@ export default function BudgetForm() {
         <SelectField label={t("tx.category")} value={categoryId} onChange={setCategoryId} options={options} error={err.cat} searchable />
         <AmountField label={t("budgets.limit")} value={amount} onChangeText={setAmount} autoFocus={!editing} error={err.amount} />
         <SwitchRow label={t("budgets.rollover")} help={t("budgets.rolloverHelp")} value={rollover} onChange={setRollover} />
+        <SwitchRow label={t("budgets.separate")} help={t("budgets.separateHelp")} value={separate} onChange={setSeparate} />
         <Button label={saving ? t("common.saving") : t("common.save")} onPress={save} disabled={saving} />
         {editing && (
           <Button

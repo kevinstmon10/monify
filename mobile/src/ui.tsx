@@ -4,7 +4,7 @@ import Svg, { Path } from "react-native-svg";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useFinance } from "./finance";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useContext, useState, type ComponentProps, type ReactNode } from "react";
 import { ActionSheetIOS, Alert, FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useColorScheme, View, type StyleProp, type TextInputProps, type ViewStyle, type ColorValue } from "react-native";
 import { iconSymbol } from "@core/defaults";
 import { normalizeText } from "@core/utils/filters";
@@ -80,14 +80,19 @@ export function Screen({ children, padded = true, scrollEnabled }: { children: R
   );
 }
 
+/** Dentro de una cuadrícula (Resumen): la tarjeta crece hasta la altura de la de al lado, sin dejar hueco debajo. */
+export const CardFill = createContext(false);
+
 export function Card({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
+  const fill = useContext(CardFill) && { flexGrow: 1 };
+  const inner = <CardFill.Provider value={false}>{children}</CardFill.Provider>;
   if (onPress)
     return (
-      <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.card, style, pressed && { opacity: 0.7 }]}>
-        {children}
+      <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.card, fill, style, pressed && { opacity: 0.7 }]}>
+        {inner}
       </Pressable>
     );
-  return <View style={[s.card, style]}>{children}</View>;
+  return <View style={[s.card, fill, style]}>{inner}</View>;
 }
 
 export function Title({ children, right }: { children: ReactNode; right?: ReactNode }) {
@@ -189,7 +194,12 @@ export function SectionHeader({ title, right }: { title: string; right?: ReactNo
 }
 
 export function ListCard({ children }: { children: ReactNode }) {
-  return <View style={[s.card, { padding: 0, overflow: "hidden" }]}>{children}</View>;
+  const fill = useContext(CardFill) && { flexGrow: 1 };
+  return (
+    <View style={[s.card, fill, { padding: 0, overflow: "hidden" }]}>
+      <CardFill.Provider value={false}>{children}</CardFill.Provider>
+    </View>
+  );
 }
 
 export function Button({
@@ -322,6 +332,7 @@ export function SelectField({
   placeholder = "—",
   noneLabel,
   error,
+  help,
   searchable,
 }: {
   label: string;
@@ -332,6 +343,7 @@ export function SelectField({
   /** Si se da, añade una opción vacía con este texto. */
   noneLabel?: string;
   error?: string;
+  help?: string;
   searchable?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -355,6 +367,7 @@ export function SelectField({
         </Text>
         <Icon name="unfold-more" color={colors.faint} />
       </Pressable>
+      {help && !error ? <Text style={s.help}>{help}</Text> : null}
       <ErrorText>{error}</ErrorText>
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
         <View style={{ flex: 1, backgroundColor: colors.bg }}>

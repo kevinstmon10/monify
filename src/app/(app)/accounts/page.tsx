@@ -29,7 +29,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { isDebtAccount, nextMonthDay } from "@core/utils/debts";
+import { isDebtAccount, nextPayment } from "@core/utils/debts";
 import { accountsRepo } from "@core/services/finance";
 import type { Account, AccountType } from "@core/types/finance";
 import { accountBalances, accountInUse, amountInput, toMinorUnits } from "@core/utils/money";
@@ -198,7 +198,10 @@ export default function AccountsPage() {
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {t(`accounts.type.${a.type}`)}
-            {isDebtAccount(a) && a.dueDay ? ` · ${t("debts.payBy", { date: dayFmt.format(nextMonthDay(a.dueDay)) })}` : ""}
+            {(() => {
+              const p = nextPayment(a, balances[a.id] ?? 0, transactions);
+              return p ? ` · ${p.overdue ? t("debts.overdue") : t("debts.payAmountBy", { amount: money(p.amount), date: dayFmt.format(p.date) })}` : "";
+            })()}
           </Typography>
           {a.type === "credit_card" && a.creditLimit ? (
             <Box sx={{ mt: 1 }}>

@@ -1,5 +1,6 @@
 import { router, Stack } from "expo-router";
 import { Text } from "react-native";
+import { AccountLine } from "../../../rows";
 import { useFinance } from "../../../finance";
 import { colors } from "../../../theme";
 import { Big, Card, CatIcon, Empty, ListCard, Muted, Progress, Row, Screen } from "../../../ui";
@@ -41,9 +42,7 @@ export default function Installments() {
                     title={r.note || cat?.name || t("msi.title")}
                     subtitle={
                       <>
-                        <Text style={{ fontSize: 13, color: colors.muted }}>
-                          {t("msi.progress", { paid, n, next: fmt.format(r.nextRun), account: accountById.get(r.accountId)?.name ?? "—" })}
-                        </Text>
+                        <AccountLine account={accountById.get(r.accountId)}>{t("msi.progress", { paid, n, next: fmt.format(r.nextRun), account: accountById.get(r.accountId)?.name ?? "—" })}</AccountLine>
                         <Progress ratio={paid / n} height={5} />
                       </>
                     }

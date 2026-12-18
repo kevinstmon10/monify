@@ -4,7 +4,7 @@ import { recurringRepo } from "@core/services/finance";
 import type { RecurringRule } from "@core/types/finance";
 import { useFinance } from "../../../finance";
 import { db } from "../../../lib/firebase";
-import { txColor, txSign } from "../../../rows";
+import { txColor, txSign, AccountLine } from "../../../rows";
 import { colors } from "../../../theme";
 import { findBrand, SUBSCRIPTIONS } from "@core/brands";
 import { formatMoney } from "@core/utils/money";
@@ -41,7 +41,11 @@ export default function Recurring() {
                     )
                   }
                   title={label(r)}
-                  subtitle={`${t(`recurring.${r.frequency}`)} · ${r.active ? t("recurring.next", { date: fmt.format(r.nextRun) }) : t("recurring.paused")} · ${accountById.get(r.accountId)?.name ?? "—"}`}
+                  subtitle={
+                    <AccountLine account={accountById.get(r.accountId)}>
+                      {`${t(`recurring.${r.frequency}`)} · ${r.active ? t("recurring.next", { date: fmt.format(r.nextRun) }) : t("recurring.paused")} · ${accountById.get(r.accountId)?.name ?? "—"}`}
+                    </AccountLine>
+                  }
                   right={
                     <View style={{ alignItems: "flex-end", gap: 4 }}>
                       <Text style={{ color: txColor(r), fontWeight: "600" }}>

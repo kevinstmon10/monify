@@ -15,21 +15,22 @@ import { updateProfileList } from "@core/services/users";
 import { amountInput, formatMoney, toMinorUnits } from "@core/utils/money";
 import { readReceipt } from "@core/utils/receipt";
 import { draftFrom, draftToData, emptyDraft, validateDraft, type MovementErrors } from "@core/utils/movement";
+import { accountOption } from "../rows";
 import { useFinance } from "../finance";
 import { colors } from "../theme";
 import { db } from "../lib/firebase";
 import { useRates } from "../fx";
 import { ReceiptField, type ReceiptChange } from "../receipt";
 import { CurrencyRow, InstallmentsRow, parseRate, rateLabel, SplitEditor, type SplitDraft } from "../txExtras";
-import { AmountField, Button, Chips, confirm, DateField, Field, Muted, Screen, SelectField, showSaveError } from "../ui";
+import { AmountField, Button, Chips, confirm, DateField, Field, Muted, Screen, SelectField, showSaveError, SwitchRow } from "../ui";
 
 /** "18.25" a partir de `rate` (1 principal = rate extranjera): cuántas unidades principales vale 1 extranjera. */
 /** Nuevo / editar movimiento (port de TransactionDialogProvider de la web). */
 export default function TxForm() {
   // amount/note/scan llegan desde los Atajos de iOS (monify://tx?type=expense&amount=12.5&note=Café&scan=1).
   // dup: duplicar ese movimiento (con fecha de hoy). tpl: llenar con esa plantilla.
-  const params = useLocalSearchParams<{ id?: string; type?: TransactionType; accountId?: string; amount?: string; note?: string; scan?: string; dup?: string; tpl?: string }>();
-  const { uid, currency, accounts, accountById, categoryById, categoryTree, transactions, numLocale, locale, me, t, profile, money } = useFinance();
+  const params = useLocalSearchParams<{ id?: string; type?: TransactionType; accountId?: string; amount?: string; note?: string; toAccountId?: string; scan?: string; dup?: string; tpl?: string }>();
+  const { uid, currency, accounts, accountById, categoryById, categoryTree, transactions, budgets, numLocale, locale, me, t, profile, money } = useFinance();
   const editing = params.id ? transactions.find((x) => x.id === params.id) : undefined;
   const usable = accounts.filter((a) => !a.archived || a.id === editing?.accountId || a.id === editing?.toAccountId);
   const defaultAcc = params.accountId ?? accounts.find((a) => a.id === DEFAULT_ACCOUNT_ID && !a.archived)?.id ?? usable[0]?.id ?? "";
@@ -50,6 +51,7 @@ export default function TxForm() {
     if (copy) return draftFrom(copy, numLocale);
     const type = params.type ?? "expense";
     const d = emptyDraft(defaultAcc, type);
+    if (params.toAccountId && params.toAccountId !== defaultAcc) d.toAccountId = params.toAccountId;
     const amount = Number(params.amount);
     if (Number.isFinite(amount) && amount > 0) d.amount = amountInput(Math.round(amount * 100), numLocale);
     if (params.note) {
@@ -64,6 +66,14 @@ export default function TxForm() {
   // La categoría se sugiere al escribir la descripción mientras el usuario no elija otra.
   const [autoCat, setAutoCat] = useState(false);
   const [deductible, setDeductible] = useState<DeductibleKind | "">(editing?.deductible ?? "");
+  const [notDaily, setNotDaily] = useState(editing?.notDaily ?? false);
+  const [budgetId, setBudgetId] = useState(editing?.budgetId ?? "");
+  const budgetOptions = budgets
+    .filter((b) => categoryById.has(b.categoryId))
+    .map((b) => {
+      const c = categoryById.get(b.categoryId)!;
+      return { value: b.id, label: c.name, icon: c.icon, color: c.color, hint: b.separate ? t("budgets.separateShort") : undefined };
+    });
   const model = useMemo(() => (draft.type === "transfer" ? null : trainCategoryModel(transactions, draft.type)), [transactions, draft.type]);
   const [errors, setErrors] = useState<MovementErrors>({});
   const [saving, setSaving] = useState(false);
@@ -113,7 +123,7 @@ export default function TxForm() {
     for (const tx of transactions.slice(0, 300)) if (tx.type === draft.type && tx.categoryId) count.set(tx.categoryId, (count.get(tx.categoryId) ?? 0) + 1);
     return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => categoryById.get(id)).filter((c) => !!c);
   }, [transactions, draft.type, categoryById]);
-  const accOptions = usable.map((a) => ({ value: a.id, label: a.name, hint: a.sharedId ? t("shared.badge") : undefined }));
+  const accOptions = usable.map((a) => accountOption(a, a.sharedId ? t("shared.badge") : undefined));
 
   /**
    * Propone llenar lo que siga vacío con lo leído del ticket (la categoría sale del historial)
@@ -187,6 +197,8 @@ export default function TxForm() {
       original: msi ? undefined : original,
       split: shares,
       deductible: draft.type === "expense" && deductible ? deductible : undefined,
+      notDaily: draft.type === "expense" && notDaily ? true : undefined,
+      budgetId: draft.type === "expense" && budgetId ? budgetId : undefined,
     };
     if (msi) data.note = installmentNote(data.note, 1, msi);
     const dst = data.toAccountId ? accountById.get(data.toAccountId) : undefined;
@@ -224,6 +236,8 @@ export default function TxForm() {
           original: data.original ?? null,
           split: data.split ?? null,
           deductible: data.deductible ?? null,
+          notDaily: data.notDaily ?? null,
+          budgetId: data.budgetId ?? null,
         });
         txId = editing.id;
       } else {
@@ -347,6 +361,9 @@ export default function TxForm() {
             )}
           </>
         )}
+        {draft.type === "expense" && budgetOptions.length > 0 && (
+          <SelectField label={t("tx.budget")} value={budgetId} onChange={setBudgetId} options={budgetOptions} noneLabel={t("tx.budgetByCategory")} help={t("tx.budgetHelp")} />
+        )}
         <DateField label={t("tx.date")} value={date} onChange={setDate} />
         <Field
           label={t("tx.description")}
@@ -369,6 +386,7 @@ export default function TxForm() {
             options={DEDUCTIBLE_KINDS.map((k) => ({ value: k, label: t(`deduct.kind.${k}`) }))}
           />
         )}
+        {draft.type === "expense" && <SwitchRow label={t("today.notDaily")} help={t("today.notDailyHelp")} value={notDaily} onChange={setNotDaily} />}
         {canMsi && <InstallmentsRow t={t} months={months} onChange={setMonths} perMonth={perMonth} />}
         {canSplit && <SplitEditor t={t} value={split} onChange={setSplit} onEqual={equalSplit} error={splitError} />}
         {trip && <Muted style={{ fontSize: 13 }}>{t("trips.tagged", { name: trip.name })}</Muted>}

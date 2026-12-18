@@ -8,6 +8,7 @@ import { flattenTree } from "@core/utils/categories";
 import { addMonths } from "@core/utils/dates";
 import { amountInput, formatMoney, toMinorUnits } from "@core/utils/money";
 import { draftFrom, draftToData, emptyDraft, validateDraft, type MovementErrors } from "@core/utils/movement";
+import { accountOption } from "../rows";
 import { useFinance } from "../finance";
 import { useRates } from "../fx";
 import { colors } from "../theme";
@@ -53,7 +54,7 @@ export default function RecurringForm() {
       return 0;
     }
   };
-  const accOptions = own.map((a) => ({ value: a.id, label: a.name }));
+  const accOptions = own.map((a) => accountOption(a));
 
   async function save() {
     const { errors: errs, minor } = validateDraft(draft, t, numLocale);

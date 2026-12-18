@@ -17,12 +17,13 @@ import { useFinance } from "./finance";
 import { db } from "./lib/firebase";
 import { TxRow } from "./rows";
 import { colors, lines } from "./theme";
-import { actionSheet, Big, Button, Card, CatIcon, Empty, Icon, KV, ListCard, Muted, Progress, Row, showSaveError, Stat } from "./ui";
+import { actionSheet, Big, Button, Card, CardFill, CatIcon, Empty, Icon, KV, ListCard, Muted, Progress, Row, showSaveError, Stat } from "./ui";
 
 export function WidgetCard({ title, action, children, padded = true }: { title: string; action?: { label: string; onPress: () => void }; children: ReactNode; padded?: boolean }) {
   const small = useContext(SizeCtx) === "small";
+  const fill = useContext(CardFill);
   return (
-    <View style={{ backgroundColor: colors.card, borderRadius: 16, borderCurve: "continuous", overflow: "hidden" }}>
+    <View style={{ backgroundColor: colors.card, borderRadius: 16, borderCurve: "continuous", overflow: "hidden", flexGrow: fill ? 1 : 0 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 14, paddingBottom: padded ? 4 : 8 }}>
         <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text, flex: 1 }}>{title}</Text>
         {action && (

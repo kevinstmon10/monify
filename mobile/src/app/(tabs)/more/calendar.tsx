@@ -18,8 +18,8 @@ export default function Calendar() {
   const [months, setMonths] = useState("1");
   const [now] = useState(() => Date.now());
   const events = useMemo(() => {
-    const balances = accountBalances(accounts, transactions.filter((x) => x.date <= now));
-    return paymentCalendar(recurring, accounts, balances, savings, startOfDay(now), addMonths(now, Number(months)), now);
+    const past = transactions.filter((x) => x.date <= now);
+    return paymentCalendar(recurring, accounts, accountBalances(accounts, past), savings, startOfDay(now), addMonths(now, Number(months)), now, past);
   }, [accounts, transactions, recurring, savings, months, now]);
   const dayFmt = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" });
   const weekFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });

@@ -9,6 +9,7 @@ import { applyRules, suggestCategory } from "@core/utils/rules";
 import { buildImport, guessDateOrder, guessMapping, parseCsv, type DateOrder, type ImportMapping } from "@core/utils/csv";
 import { statementToRows } from "@core/utils/statement";
 import { recognizePdf } from "../../modules/receipt-text";
+import { accountOption } from "../rows";
 import { useFinance } from "../finance";
 import { db } from "../lib/firebase";
 import { colors } from "../theme";
@@ -143,7 +144,7 @@ export default function ImportScreen() {
         {rows.length > 0 && (
           <>
             <Card>
-              <SelectField label={t("import.account")} value={accountId} options={own.map((a) => ({ value: a.id, label: a.name }))} onChange={setAccountId} />
+              <SelectField label={t("import.account")} value={accountId} options={own.map((a) => accountOption(a))} onChange={setAccountId} />
               <SwitchRow label={t("import.hasHeader")} value={hasHeader} onChange={setHasHeader} />
             </Card>
             <Card>

@@ -13,7 +13,7 @@ import { useFinance } from "../../../finance";
 import { db } from "../../../lib/firebase";
 import { InsightsCard } from "../../../insights";
 import { setPref, useRecapClosed } from "../../../prefs";
-import { Button, Card, cap, HeaderButton, Icon, Muted, Screen, showSaveError, Stat } from "../../../ui";
+import { Button, Card, CardFill, cap, HeaderButton, Icon, Muted, Screen, showSaveError, Stat } from "../../../ui";
 import { Invites, Notices, PendingSavings, Widget } from "../../../widgets";
 
 export default function Home() {
@@ -60,15 +60,25 @@ export default function Home() {
 
 /** "Puedes gastar hoy": lo libre del mes repartido entre los días que faltan. Al tocarlo explica el cálculo. */
 function SafeToSpendCard() {
-  const { accounts, transactions, recurring, savings, money, t } = useFinance();
-  const r = useMemo(() => safeToSpend(accounts, transactions, recurring, savings), [accounts, transactions, recurring, savings]);
+  const { accounts, transactions, recurring, savings, budgets, categories, money, t, locale } = useFinance();
+  const r = useMemo(() => safeToSpend(accounts, transactions, recurring, savings, undefined, { budgets, categories }), [accounts, transactions, recurring, savings, budgets, categories]);
   const over = r.leftToday < 0;
+  const until = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(r.until);
   return (
     <Card
       onPress={() =>
         Alert.alert(
           t("today.how"),
-          t("today.explain", { cash: money(r.cash), incoming: money(r.incoming), committed: money(r.committed), days: r.daysLeft, perDay: money(r.perDay), spent: money(r.spentToday) }),
+          t("today.explain", {
+            cash: money(r.cash),
+            incoming: money(r.incoming),
+            committed: money(r.committed),
+            reserved: money(r.reserved),
+            days: r.daysLeft,
+            until: t(r.toPayday ? "today.untilPayday" : "today.untilMonth", { date: until }),
+            perDay: money(r.perDay),
+            spent: money(r.spentToday),
+          }),
         )
       }
     >
@@ -78,7 +88,7 @@ function SafeToSpendCard() {
         {money(Math.abs(r.leftToday))}
       </Text>
       <Muted style={{ fontSize: 13 }}>
-        {over ? t("today.overHelp", { perDay: money(r.perDay) }) : r.spentToday ? t("today.spent", { spent: money(r.spentToday), perDay: money(r.perDay) }) : t("today.perDay", { days: r.daysLeft })}
+        {over ? t("today.overHelp", { perDay: money(r.perDay) }) : r.spentToday ? t("today.spent", { spent: money(r.spentToday), perDay: money(r.perDay) }) : t(r.toPayday ? "today.perDayPayday" : "today.perDay", { days: r.daysLeft, date: until })}
       </Muted>
       <Text style={{ fontSize: 13, color: colors.primary, fontWeight: "500" }}>{t("today.how")}</Text>
     </Card>
@@ -138,6 +148,7 @@ function WidgetGrid({ widgets, onDragging }: { widgets: DashboardWidget[]; onDra
     listRef.current = list;
   });
   const layouts = useRef(new Map<string, LayoutRectangle>());
+  const rowWidth = useRef(0);
   const [pan] = useState(() => new Animated.ValueXY());
   const [activeId, setActiveId] = useState<string | null>(null);
   const drag = useRef<{ id: string; start: LayoutRectangle; settling: number } | null>(null);
@@ -155,21 +166,37 @@ function WidgetGrid({ widgets, onDragging }: { widgets: DashboardWidget[]; onDra
     const d = drag.current;
     if (!d) return;
     const cur = listRef.current;
-    // El centro de la tarjeta sigue al dedo; si cae sobre otra, toma su lugar.
-    const x = d.start.x + d.start.width / 2 + dx;
-    const y = d.start.y + d.start.height / 2 + dy;
+    const own = layouts.current.get(d.id);
+    // El centro de la tarjeta sigue al dedo (con su tamaño actual: una "Mitad" sola se encoge al levantarla).
+    const x = d.start.x + dx + (own ?? d.start).width / 2;
+    const y = d.start.y + dy + (own ?? d.start).height / 2;
+    const ready = Date.now() > d.settling;
+    // Hueco junto a una "Mitad" sola en su fila: una "Mitad" que cae ahí se pone a su lado.
+    if (ready && own && own.width < rowWidth.current * 0.6) {
+      const at = (w: DashboardWidget) => layouts.current.get(w.id);
+      const lone = cur.find((w) => {
+        const r = at(w);
+        return w.id !== d.id && r && r.width < rowWidth.current * 0.6 && y >= r.y && y <= r.y + r.height && x > r.x + r.width && !cur.some((o) => o.id !== w.id && Math.abs((at(o)?.y ?? -1) - r.y) < 1);
+      });
+      if (lone) {
+        const next = cur.filter((w) => w.id !== d.id);
+        next.splice(next.indexOf(lone) + 1, 0, cur.find((w) => w.id === d.id)!);
+        listRef.current = next;
+        d.settling = Date.now() + 400;
+        setLocal({ base: widgets, list: next });
+      }
+    }
     // De las tarjetas a esa altura, la más cercana en horizontal (una tarjeta completa cae junto a una "Mitad").
     let target = -1;
     let best = Infinity;
     // Tras un cambio, espera a que la cuadrícula se acomode (posiciones nuevas) para no rebotar entre dos lugares.
-    if (Date.now() > d.settling) cur.forEach((w, i) => {
+    if (ready && Date.now() > d.settling) cur.forEach((w, i) => {
       const r = layouts.current.get(w.id);
       if (w.id === d.id || !r || y < r.y || y > r.y + r.height) return;
       const dist = Math.max(r.x - x, 0, x - (r.x + r.width));
       if (dist < best) [best, target] = [dist, i];
     });
     // Solo cambia al pasar la mitad de la otra tarjeta; si no, una chica y una grande rebotan entre sí.
-    const own = layouts.current.get(d.id);
     const r = target >= 0 ? layouts.current.get(cur[target].id) : undefined;
     if (r && own) {
       const before = target < cur.findIndex((w) => w.id === d.id);
@@ -202,14 +229,24 @@ function WidgetGrid({ widgets, onDragging }: { widgets: DashboardWidget[]; onDra
     }
   };
 
+  // Una "Mitad" sin pareja en su fila ocupa todo el ancho para no dejar un hueco; al arrastrar vuelve a la mitad
+  // y el hueco queda libre para soltar otra ahí.
+  const paired = new Set<string>();
+  for (let i = 0; i < list.length; i++)
+    if (list[i].size === "small" && list[i + 1]?.size === "small") {
+      paired.add(list[i].id);
+      paired.add(list[i + 1].id);
+      i++;
+    }
+
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
+    <View onLayout={(e) => (rowWidth.current = e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
       {list.map((w) => (
         <DraggableCard
           key={w.id}
           active={activeId === w.id}
           pan={pan}
-          width={w.size === "small" ? "48.4%" : "100%"}
+          width={w.size === "small" && (paired.has(w.id) || activeId) ? "48.4%" : "100%"}
           onLayout={(r) => {
             layouts.current.set(w.id, r);
             if (drag.current?.id === w.id) drag.current.settling = 0;
@@ -278,7 +315,7 @@ function DraggableCard({ children, active, pan, width, onLayout, onStart, onMove
         active ? { transform: [...pan.getTranslateTransform(), { scale: 1.03 }], opacity: 0.95 } : { transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] },
       ]}
     >
-      {children}
+      <CardFill.Provider value>{children}</CardFill.Provider>
     </Animated.View>
   );
 }

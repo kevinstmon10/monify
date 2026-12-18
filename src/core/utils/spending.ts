@@ -1,7 +1,8 @@
-import type { Account, Millis, RecurringRule, SavingsRule, Transaction } from "../types/finance";
-import { addFrequency, endOfMonth, startOfDay } from "./dates";
-import { isDebtAccount, nextMonthDay } from "./debts";
-import { accountBalances } from "./money";
+import type { Account, Budget, Category, Millis, RecurringRule, SavingsRule, Transaction } from "../types/finance";
+import { categoryWithChildren } from "./categories";
+import { addFrequency, endOfMonth, startOfDay, startOfMonth } from "./dates";
+import { nextPayment } from "./debts";
+import { accountBalances, budgetProgress } from "./money";
 import { anchorDay } from "./recurrence";
 import { upcomingSavings } from "./savings";
 
@@ -11,11 +12,17 @@ export const isSpendable = (a: Pick<Account, "type" | "archived">) => !a.archive
 export interface SafeToSpend {
   /** Dinero hoy en cuentas para gastar. */
   cash: number;
-  /** Lo que falta entrar este mes (recurrentes). */
+  /** Lo que falta entrar en el periodo (recurrentes). */
   incoming: number;
-  /** Lo que falta salir este mes: recurrentes, pagos de tarjeta y ahorros programados. */
+  /** Lo que falta salir en el periodo: recurrentes, pagos de tarjeta y ahorros programados. */
   committed: number;
-  /** Días que quedan del mes, contando hoy. */
+  /** Lo que queda en presupuestos "aparte" este mes: ya no está libre para el día a día. */
+  reserved: number;
+  /** Último momento del periodo: el día antes del próximo ingreso o, si no hay, fin de mes. */
+  until: Millis;
+  /** true si el periodo termina por el próximo ingreso (quincena o nómina). */
+  toPayday: boolean;
+  /** Días que quedan del periodo, contando hoy. */
   daysLeft: number;
   /** Presupuesto del día (antes de lo gastado hoy). */
   perDay: number;
@@ -24,16 +31,39 @@ export interface SafeToSpend {
   leftToday: number;
 }
 
+const DAY = 86_400_000;
+
 /**
- * Cuánto puedes gastar hoy sin quedarte corto este mes: (dinero disponible + ingresos que faltan −
- * recurrentes, pagos de tarjeta y ahorros que faltan) ÷ días que quedan. Lo gastado hoy se descuenta.
+ * Cuánto puedes gastar hoy sin quedarte corto hasta tu próximo ingreso (o fin de mes si no hay uno):
+ * (dinero disponible + ingresos que faltan − recurrentes, pagos de tarjeta y ahorros que faltan − presupuestos aparte)
+ * ÷ días que quedan. Lo gastado hoy se descuenta, salvo lo marcado "No cuenta para hoy" y lo de presupuestos aparte.
  */
-export function safeToSpend(accounts: Account[], txs: Transaction[], recurring: RecurringRule[], savings: SavingsRule[], now: Millis = Date.now()): SafeToSpend {
+export function safeToSpend(
+  accounts: Account[],
+  txs: Transaction[],
+  recurring: RecurringRule[],
+  savings: SavingsRule[],
+  now: Millis = Date.now(),
+  { budgets = [], categories = [] }: { budgets?: Budget[]; categories?: Category[] } = {},
+): SafeToSpend {
   const today = startOfDay(now);
-  const end = endOfMonth(now);
+  const tomorrow = startOfDay(new Date(new Date(today).setDate(new Date(today).getDate() + 1)));
   const spendable = new Set(accounts.filter(isSpendable).map((a) => a.id));
   const balances = accountBalances(accounts, txs.filter((t) => t.date <= now));
   const cash = [...spendable].reduce((s, id) => s + (balances[id] ?? 0), 0);
+
+  // Próxima quincena o nómina (ingreso recurrente a una cuenta para gastar, desde mañana): se reparte hasta el día antes.
+  let payday: Millis | undefined;
+  for (const r of recurring) {
+    if (!r.active || r.type !== "income" || !spendable.has(r.accountId)) continue;
+    let left = r.installments ? r.installments.total - r.installments.paid : Infinity;
+    for (let d = r.nextRun, k = 0; k < 40 && left > 0 && d < tomorrow + 45 * DAY; d = addFrequency(d, r.frequency, anchorDay(r)), k++, left--) {
+      if (d < tomorrow) continue;
+      if (payday === undefined || d < payday) payday = startOfDay(d);
+      break;
+    }
+  }
+  const end = payday !== undefined ? payday - 1 : endOfMonth(now);
 
   let incoming = 0;
   let committed = 0;
@@ -55,21 +85,34 @@ export function safeToSpend(accounts: Account[], txs: Transaction[], recurring: 
     }
   }
 
-  // Tarjetas y préstamos con fecha de pago antes de fin de mes (si no se pagan ya con un recurrente).
+  // Tarjetas y préstamos con fecha de pago dentro del periodo (si no se pagan ya con un recurrente).
   for (const a of accounts) {
-    if (a.archived || !isDebtAccount(a) || !a.dueDay || paidByRule.has(a.id)) continue;
-    const owed = -(balances[a.id] ?? 0);
-    if (owed > 0 && nextMonthDay(a.dueDay, now) <= end) committed += a.type === "loan" && a.minPayment ? Math.min(owed, a.minPayment) : owed;
+    if (paidByRule.has(a.id)) continue;
+    const p = nextPayment(a, balances[a.id] ?? 0, txs, now);
+    if (p && p.date <= end) committed += p.amount;
   }
 
   for (const u of upcomingSavings(savings, now, 6)) {
     if (u.date !== undefined && u.date >= today && u.date <= end && spendable.has(u.rule.fromAccountId ?? "") && !spendable.has(u.rule.accountId)) committed += u.amount;
   }
 
+  // Presupuestos aparte: lo que les queda este mes no es para el día a día, y sus gastos salen de ahí.
+  // shortcut: solo se aparta lo del mes en curso, aunque el periodo cruce al siguiente; si molesta, sumar el mes siguiente.
+  let reserved = 0;
+  const separate = new Set<string>();
+  const separateBudgets = new Set<string>();
+  for (const b of budgets) {
+    if (!b.separate) continue;
+    separateBudgets.add(b.id);
+    const ids = categoryWithChildren(b.categoryId, categories);
+    ids.forEach((id) => separate.add(id));
+    reserved += Math.max(0, budgetProgress(b, txs, startOfMonth(now), ids).remaining);
+  }
+
   const spentToday = txs
-    .filter((t) => t.type === "expense" && t.date >= today && t.date <= now && spendable.has(t.accountId) && !t.recurringId)
+    .filter((t) => t.type === "expense" && t.date >= today && t.date <= now && spendable.has(t.accountId) && !t.recurringId && !t.notDaily && !(t.budgetId ? separateBudgets.has(t.budgetId) : t.categoryId && separate.has(t.categoryId)))
     .reduce((s, t) => s + t.amount, 0);
-  const daysLeft = new Date(end).getDate() - new Date(now).getDate() + 1;
-  const perDay = Math.max(0, Math.floor((cash + spentToday + incoming - committed) / daysLeft));
-  return { cash, incoming, committed, daysLeft, perDay, spentToday, leftToday: perDay - spentToday };
+  const daysLeft = Math.round((startOfDay(end) - today) / DAY) + 1;
+  const perDay = Math.max(0, Math.floor((cash + spentToday + incoming - committed - reserved) / daysLeft));
+  return { cash, incoming, committed, reserved, until: end, toPayday: payday !== undefined, daysLeft, perDay, spentToday, leftToday: perDay - spentToday };
 }

@@ -5,6 +5,9 @@ import type { Translator } from "@core/i18n";
 import { usePref } from "./prefs";
 import { colors } from "./theme";
 
+/** Tiempo fuera de la app en que no se vuelve a pedir Face ID. */
+const GRACE_MS = 60_000;
+
 /** ¿Hay Face ID / Touch ID o código configurado? Si no, el bloqueo no se puede activar. */
 export async function canLock(): Promise<boolean> {
   return (await LocalAuthentication.getEnrolledLevelAsync()) !== LocalAuthentication.SecurityLevel.NONE;
@@ -35,20 +38,38 @@ export function AppLock({ t, children }: { t: Translator; children: ReactNode })
     }
   }, [t]);
 
+  // Cuándo pasó a segundo plano y si estaba desbloqueada. El diálogo de Face ID solo la pone "inactive":
+  // al cerrarse vuelve a "active" sin haber salido, y no debe volver a pedirse (antes se repetía sin fin).
+  const away = useRef<{ at: number; open: boolean } | null>(null);
+  const lockedRef = useRef(locked);
+  useEffect(() => {
+    lockedRef.current = locked;
+  }, [locked]);
+
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "background") setLocked(true);
-      // El propio diálogo de Face ID pone la app en "inactive", no en "background": no se repite.
-      else if (state === "active" && enabled) void unlock();
+      if (state === "background") {
+        if (!away.current) away.current = { at: Date.now(), open: !lockedRef.current };
+        setLocked(true); // tapa el contenido en el selector de apps
+      } else if (state === "active" && enabled && away.current) {
+        const { at, open } = away.current;
+        away.current = null;
+        // Salir un momento (Wallet, Atajos, otra app) no vuelve a pedir Face ID.
+        if (open && Date.now() - at < GRACE_MS) setLocked(false);
+        else void unlock();
+      }
     });
     return () => sub.remove();
   }, [enabled, unlock]);
 
   // Al abrir la app se pide; si se acaba de activar en Ajustes, ya se verificó allí.
+  // Si iOS la despertó en segundo plano (un atajo, el reloj), se pide hasta que el usuario la abra.
   const prev = useRef<boolean | undefined>(undefined);
   useEffect(() => {
-    if (enabled && prev.current === undefined) void unlock();
-    else if (enabled && prev.current === false) setLocked(false);
+    if (enabled && prev.current === undefined) {
+      if (AppState.currentState === "active") void unlock();
+      else away.current = { at: 0, open: false };
+    } else if (enabled && prev.current === false) setLocked(false);
     prev.current = enabled;
   }, [enabled, unlock]);
 

@@ -2,13 +2,12 @@ import { router, Stack } from "expo-router";
 import { useMemo, useState } from "react";
 import { KeyboardAvoidingView, Text, View } from "react-native";
 import { addMonths, startOfMonth } from "@core/utils/dates";
-import { debtPlan, debtsFromAccounts, nextMonthDay, type DebtStrategy } from "@core/utils/debts";
+import { debtPlan, debtsFromAccounts, nextPayment, type DebtStrategy } from "@core/utils/debts";
 import { accountBalances, amountInput, toMinorUnits } from "@core/utils/money";
 import { useFinance } from "../../../finance";
-import { ACCOUNT_ICON } from "../../../rows";
+import { AccountIcon } from "../../../rows";
 import { colors } from "../../../theme";
-import { accountBrand } from "@core/brands";
-import { AmountField, Big, BrandIcon, Button, Card, CatIcon, Chips, Empty, Help, ListCard, Muted, Row, Screen, Title } from "../../../ui";
+import { AmountField, Big, Button, Card, Chips, Empty, Help, ListCard, Muted, Row, Screen, Title } from "../../../ui";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -37,9 +36,12 @@ export default function Debts() {
   const freeDate = (months: number) => cap(monthFmt.format(addMonths(startOfMonth(), months)));
   const missingRate = debts.some((d) => !accountById.get(d.id)?.interestRate);
   const upcoming = accounts
-    .filter((a) => !a.archived && a.dueDay && (balances[a.id] ?? 0) < 0)
-    .map((a) => ({ a, date: nextMonthDay(a.dueDay!) }))
-    .sort((x, y) => x.date - y.date);
+    .flatMap((a) => {
+      const p = nextPayment(a, balances[a.id] ?? 0, transactions);
+      return p ? [{ a, p }] : [];
+    })
+    .sort((x, y) => x.p.date - y.p.date);
+  const hasDueDays = accounts.some((a) => !a.archived && a.dueDay && (balances[a.id] ?? 0) < 0);
 
   if (!debts.length)
     return (
@@ -65,17 +67,21 @@ export default function Debts() {
 
         <Title>{t("debts.nextPayments")}</Title>
         {upcoming.length === 0 ? (
-          <Muted>{t("debts.noDueDays")}</Muted>
+          <Muted>{t(hasDueDays ? "debts.allPaid" : "debts.noDueDays")}</Muted>
         ) : (
           <ListCard>
-            {upcoming.map(({ a, date }, i) => (
+            {upcoming.map(({ a, p }, i) => (
               <Row
                 key={a.id}
                 last={i === upcoming.length - 1}
-                left={accountBrand(a) ? <BrandIcon brand={accountBrand(a)!} /> : <CatIcon icon={ACCOUNT_ICON[a.type]} color={colors.expense} />}
+                left={<AccountIcon account={a} />}
                 title={a.name}
-                subtitle={`${cap(dayFmt.format(date))}${a.minPayment ? ` · ${t("debts.minShort", { amount: money(a.minPayment) })}` : ""}`}
-                right={<Button small label={t("debts.pay")} onPress={() => router.push({ pathname: "/tx", params: { type: "transfer" } })} />}
+                subtitle={
+                  <Text style={{ fontSize: 13, color: p.overdue ? colors.expense : colors.muted, fontWeight: p.overdue ? "600" : "400" }}>
+                    {`${p.overdue ? t("debts.overdue") : cap(dayFmt.format(p.date))} · ${t(p.statement ? "debts.noInterest" : a.type === "loan" && a.minPayment ? "debts.minShort" : "debts.owedShort", { amount: money(p.amount) })}`}
+                  </Text>
+                }
+                right={<Button small label={t("debts.pay")} onPress={() => router.push({ pathname: "/tx", params: { type: "transfer", toAccountId: a.id, amount: String(p.amount / 100) } })} />}
               />
             ))}
           </ListCard>

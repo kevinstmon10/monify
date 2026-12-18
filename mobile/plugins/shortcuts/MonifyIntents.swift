@@ -60,10 +60,11 @@ struct LogPurchaseIntent: AppIntent {
 
   @Parameter(title: "Monto") var amount: Double
   @Parameter(title: "Comercio") var merchant: String?
-  @Parameter(title: "Tarjeta") var card: String?
+  @Parameter(title: "Tarjeta", description: "La tarjeta de Wallet; Monify la anota en la cuenta ligada a ella.") var card: String?
+  @Parameter(title: "Nombre / transacción", description: "Se usa como descripción si no llega el comercio.") var name: String?
 
   static var parameterSummary: some ParameterSummary {
-    Summary("Registrar compra de \(\.$amount) en \(\.$merchant)") { \.$card }
+    Summary("Registrar compra de \(\.$amount) en \(\.$merchant) con \(\.$card)") { \.$name }
   }
 
   @MainActor
@@ -71,18 +72,51 @@ struct LogPurchaseIntent: AppIntent {
     // Mismas reglas que lo que llega del reloj: monto positivo y textos cortos.
     guard amount > 0, amount < 1_000_000_000 else { return .result(dialog: "Monto no válido") }
     let value = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), amount)
-    let note = String((merchant ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+    let shop = (merchant ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let label = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let note = String((shop.isEmpty ? label : shop).prefix(80))
     var q = UserDefaults.standard.array(forKey: "monify.watch.queue") as? [[String: Any]] ?? []
     q.append([
       "id": UUID().uuidString,
       "amount": value,
       "note": note,
-      "card": String((card ?? "").prefix(60)),
+      "card": String((card ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)),
       "date": Date().timeIntervalSince1970 * 1000,
     ])
     UserDefaults.standard.set(Array(q.suffix(200)), forKey: "monify.watch.queue")
     NotificationCenter.default.post(name: Notification.Name("MonifyWatchExpense"), object: nil)
     return .result(dialog: IntentDialog("Anotado en Monify: \(value)\(note.isEmpty ? "" : " · \(note)")"))
+  }
+}
+
+/// Para las automatizaciones "Mensaje" y "Correo" de Atajos: guarda el texto del aviso del banco sin abrir la app.
+/// Monify lo lee al abrirse (src/core/utils/bankAlert.ts); si no es un cargo o depósito claro, lo descarta.
+struct LogBankAlertIntent: AppIntent {
+  static let title: LocalizedStringResource = "Leer aviso del banco"
+  static let description = IntentDescription("Anota en Monify el cargo o depósito de un SMS o correo de tu banco, sin abrir la app.")
+  static let openAppWhenRun = false
+
+  @Parameter(title: "Texto del aviso") var text: String
+
+  static var parameterSummary: some ParameterSummary {
+    Summary("Leer aviso del banco \(\.$text)")
+  }
+
+  @MainActor
+  func perform() async throws -> some IntentResult & ProvidesDialog {
+    let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !body.isEmpty else { return .result(dialog: "Aviso vacío") }
+    var q = UserDefaults.standard.array(forKey: "monify.watch.queue") as? [[String: Any]] ?? []
+    q.append([
+      "id": UUID().uuidString,
+      "amount": "",
+      "note": "",
+      "alert": String(body.prefix(500)),
+      "date": Date().timeIntervalSince1970 * 1000,
+    ])
+    UserDefaults.standard.set(Array(q.suffix(200)), forKey: "monify.watch.queue")
+    NotificationCenter.default.post(name: Notification.Name("MonifyWatchExpense"), object: nil)
+    return .result(dialog: "Aviso recibido en Monify")
   }
 }
 

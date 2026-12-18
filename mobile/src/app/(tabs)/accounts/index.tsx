@@ -4,14 +4,13 @@ import { Pressable, Text, View } from "react-native";
 import { accountsRepo } from "@core/services/finance";
 import type { Account } from "@core/types/finance";
 import { monthlyYield } from "@core/utils/cushion";
-import { isDebtAccount, nextMonthDay } from "@core/utils/debts";
+import { isDebtAccount, nextPayment } from "@core/utils/debts";
 import { accountBalances, accountInUse } from "@core/utils/money";
 import { useFinance } from "../../../finance";
 import { db } from "../../../lib/firebase";
-import { ACCOUNT_ICON } from "../../../rows";
+import { AccountIcon } from "../../../rows";
 import { colors } from "../../../theme";
-import { accountBrand } from "@core/brands";
-import { actionSheet, Big, BrandIcon, Button, Card, CatIcon, confirm, Empty, HeaderButton, Icon, ListCard, Muted, Progress, Row, Screen, SectionHeader, showSaveError, Stat } from "../../../ui";
+import { actionSheet, Big, Button, Card, confirm, Empty, HeaderButton, Icon, ListCard, Muted, Progress, Row, Screen, SectionHeader, showSaveError, Stat } from "../../../ui";
 
 
 export default function Accounts() {
@@ -56,6 +55,7 @@ export default function Accounts() {
   const row = (a: Account, i: number, list: Account[]) => {
     const bal = balances[a.id] ?? 0;
     const owed = Math.max(0, -bal);
+    const pay = nextPayment(a, bal, transactions);
     const shareInfo = a.sharedId ? sharedAccounts.find((s) => s.id === a.sharedId) : undefined;
     const others = shareInfo ? Object.entries(shareInfo.memberNames).filter(([id]) => id !== uid).map(([, n]) => n) : [];
     const sub = a.sharedId
@@ -64,20 +64,14 @@ export default function Accounts() {
         : shareInfo?.invites.length
           ? t("shared.waiting", { n: shareInfo.invites.length })
           : t("shared.alone")
-      : `${t(`accounts.type.${a.type}`)}${isDebtAccount(a) && a.dueDay ? ` · ${t("debts.payBy", { date: dayFmt.format(nextMonthDay(a.dueDay)) })}` : ""}${!isDebtAccount(a) && a.interestRate ? ` · ${t("accounts.yieldShort", { rate: a.interestRate })}` : ""}`;
+      : `${t(`accounts.type.${a.type}`)}${pay ? ` · ${pay.overdue ? t("debts.overdue") : t("debts.payAmountBy", { amount: money(pay.amount), date: dayFmt.format(pay.date) })}` : ""}${!isDebtAccount(a) && a.interestRate ? ` · ${t("accounts.yieldShort", { rate: a.interestRate })}` : ""}`;
     return (
       <Row
         key={a.id}
         last={i === list.length - 1}
         dim={a.archived}
         onPress={() => (a.sharedId ? router.push({ pathname: "/shared-manage", params: { id: a.sharedId } }) : menu(a))}
-        left={
-          !a.sharedId && accountBrand(a) ? (
-            <BrandIcon brand={accountBrand(a)!} />
-          ) : (
-            <CatIcon icon={a.sharedId ? "group" : ACCOUNT_ICON[a.type]} color={a.sharedId ? colors.transfer : colors.primary} />
-          )
-        }
+        left={<AccountIcon account={a} />}
         title={a.name}
         subtitle={
           <View style={{ gap: 4 }}>
